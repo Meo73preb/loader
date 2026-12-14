@@ -1,29 +1,24 @@
 {
-  "name": "react-vite-tailwind",
+  "name": "hashlab-anticrack-server",
+  "version": "1.0.0",
   "private": true,
-  "version": "0.0.0",
-  "type": "module",
+  "description": "Render-ready license API with rolling SHA-256 chunks, hashed keys and a protected admin panel.",
+  "type": "commonjs",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20.10"
+  },
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "check": "node --check server.js && node --check lib/security.js && node --check lib/store.js && node --check lib/loader.js && node --check lib/admin.js",
+    "hash-key": "node tools/hash-key.js",
+    "new-admin": "node tools/new-admin.js"
   },
   "dependencies": {
-    "clsx": "2.1.1",
-    "lucide-react": "^1.91.0",
-    "react": "19.2.6",
-    "react-dom": "19.2.6",
-    "tailwind-merge": "3.4.0"
-  },
-  "devDependencies": {
-    "@tailwindcss/vite": "4.1.17",
-    "@types/node": "22.19.17",
-    "@types/react": "19.2.7",
-    "@types/react-dom": "19.2.3",
-    "@vitejs/plugin-react": "5.1.1",
-    "tailwindcss": "4.1.17",
-    "typescript": "5.9.3",
-    "vite": "7.3.7",
-    "vite-plugin-singlefile": "2.3.0"
+    "dotenv": "^16.4.7",
+    "express": "4.21.2",
+    "express-rate-limit": "7.5.0",
+    "helmet": "8.0.0"
   }
 }
