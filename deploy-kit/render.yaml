@@ -1,0 +1,33 @@
+# Render Blueprint — New → Blueprint → connect repo.
+# Sau khi tạo service, mở Environment và bắt buộc điền:
+#   ADMIN_KEY_SHA256, PUBLIC_URL, KEY_PEPPER, HWID_PEPPER,
+#   CLIENT_VERIFY_SALT, ADMIN_SESSION_SECRET
+services:
+  - type: web
+    name: hashlab-anticrack
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SELF_PING_MS
+        value: "300000"
+      - key: KEY_PEPPER
+        generateValue: true
+      - key: HWID_PEPPER
+        generateValue: true
+      - key: CLIENT_VERIFY_SALT
+        generateValue: true
+      - key: ADMIN_SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_KEY_SHA256
+        sync: false
+      - key: PUBLIC_URL
+        sync: false

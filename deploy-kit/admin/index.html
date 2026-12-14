@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HashLab · Admin Panel</title>
+  <style>
+    :root {
+      --paper:#f2f0e8; --cream:#fbf9f3; --ink:#101c15; --forest:#0c2a1c;
+      --deep:#071b12; --lime:#c9f45b; --line:#d9d7c9; --moss:#5c7466;
+      --coral:#e96a4c; --sand:#e9e4d4;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    button,input,select,textarea{font:inherit}
+    button{cursor:pointer}
+    a{color:inherit}
+    .mono{font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.1em;text-transform:uppercase}
+    .shell{max-width:1180px;margin:0 auto;padding:24px 20px 64px}
+    header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{width:40px;height:40px;border-radius:12px;background:var(--forest);color:var(--lime);display:grid;place-items:center;font-weight:800}
+    h1{font-size:22px;letter-spacing:-.04em;margin:0}
+    .sub{color:var(--moss);font-size:11px;margin-top:2px}
+    .pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--cream);border-radius:999px;padding:7px 12px;font-size:11px;color:var(--moss)}
+    .dot{width:6px;height:6px;border-radius:999px;background:var(--lime);box-shadow:0 0 0 3px #c9f45b33}
+    .card{background:var(--cream);border:1px solid var(--line);border-radius:18px;padding:20px}
+    .login-wrap{max-width:440px;margin:8vh auto 0}
+    .login-wrap h2{font-size:26px;margin:14px 0 6px;letter-spacing:-.045em}
+    p.lead{color:var(--moss);font-size:12.5px;line-height:1.7;margin:0 0 16px}
+    label{display:block;font-size:11px;font-weight:600;color:var(--moss);margin:12px 0 6px}
+    input,textarea,select{width:100%;background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px 11px;color:var(--ink);outline:none}
+    input:focus,textarea:focus,select:focus{border-color:#8fae9c;box-shadow:0 0 0 3px #0c2a1c12}
+    textarea{font:12px/1.6 ui-monospace,Menlo,monospace;min-height:130px;resize:vertical}
+    .btn{display:inline-flex;align-items:center;gap:6px;border:1px solid transparent;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:600;transition:.15s}
+    .btn-primary{background:var(--forest);color:var(--cream)}
+    .btn-primary:hover{background:var(--deep)}
+    .btn-lime{background:var(--lime);color:var(--forest)}
+    .btn-ghost{background:#fff;border-color:var(--line);color:var(--forest)}
+    .btn-ghost:hover{border-color:#a9b8ad}
+    .btn-danger{background:#fceeea;border-color:#f2c8bd;color:#a33d24}
+    .btn-danger:hover{background:#f9e0d8}
+    .btn-sm{padding:5px 8px;font-size:10.5px}
+    .btn-wide{width:100%;justify-content:center;padding:11px}
+    .grid{display:grid;gap:12px}
+    .stats{grid-template-columns:repeat(4,1fr);margin:16px 0}
+    .stat{background:var(--cream);border:1px solid var(--line);border-radius:14px;padding:14px}
+    .stat b{display:block;font-size:25px;letter-spacing:-.05em;margin-bottom:2px}
+    .stat span{font-size:10px;color:var(--moss);text-transform:uppercase;letter-spacing:.08em}
+    .toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+    .tabs{display:flex;gap:4px;background:var(--sand);border:1px solid var(--line);padding:4px;border-radius:11px;flex-wrap:wrap}
+    .tab{border:0;background:transparent;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:600;color:var(--moss)}
+    .tab.active{background:var(--forest);color:var(--cream)}
+    .panel{display:none}
+    .panel.active{display:block}
+    .two{display:grid;grid-template-columns:1.5fr 1fr;gap:14px}
+    table{width:100%;border-collapse:collapse;font-size:12px}
+    th{text-align:left;font-size:9.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--moss);padding:8px;border-bottom:1px solid var(--line);font-weight:600}
+    td{padding:9px 8px;border-bottom:1px solid #e9e6d9;vertical-align:middle}
+    tr:last-child td{border-bottom:0}
+    .table-wrap{overflow-x:auto}
+    .key-hint{font:11px ui-monospace,Menlo,monospace;color:var(--forest)}
+    .badge{display:inline-block;border-radius:999px;padding:2px 7px;font-size:9.5px;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--moss)}
+    .badge.ok{background:#eaf3d5;border-color:#c7dc9f;color:#41621f}
+    .badge.bad{background:#fceeea;border-color:#f2c8bd;color:#a33d24}
+    .badge.def{background:var(--forest);border-color:var(--forest);color:var(--lime)}
+    .muted{color:var(--moss);font-size:11px}
+    .notice{margin:12px 0;border-radius:10px;padding:11px 13px;background:#f8e9e3;border:1px solid #f2c8bd;color:#8e3a21;font-size:11.5px;display:none;word-break:break-all}
+    .notice.show{display:block}
+    .toast{position:fixed;bottom:20px;right:20px;background:var(--forest);color:var(--cream);padding:11px 15px;border-radius:10px;font-size:12px;opacity:0;transform:translateY(10px);transition:.2s;pointer-events:none;z-index:20}
+    .toast.show{opacity:1;transform:none}
+    .file{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;margin-bottom:8px;flex-wrap:wrap}
+    .file-name{font-weight:600;font-size:12px}
+    .file-meta{font:10px ui-monospace,Menlo,monospace;color:var(--moss);margin-top:2px}
+    .audit-row{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #e9e6d9;font-size:11.5px;flex-wrap:wrap}
+    .audit-time{font:10px ui-monospace,Menlo,monospace;color:var(--moss);min-width:150px}
+    .audit-action{font-weight:600;min-width:130px}
+    dialog{border:1px solid var(--line);border-radius:16px;padding:0;background:var(--cream);width:min(560px,92vw);color:var(--ink)}
+    dialog::backdrop{background:#071b1299}
+    .dlg-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}
+    .dlg-body{padding:16px}
+    .dlg-body pre{background:#071b12;color:#d5e6da;border-radius:10px;padding:13px;overflow:auto;font:11px/1.65 ui-monospace,Menlo,monospace;max-height:46vh;white-space:pre-wrap;word-break:break-word}
+    .hint{font-size:10.5px;line-height:1.6;color:var(--moss);margin-top:10px}
+    .footer{margin-top:26px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--moss);font-size:10px}
+    @media(max-width:860px){.two{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+
+  <section id="loginView" class="shell">
+    <div class="card login-wrap">
+      <div class="brand">
+        <div class="logo">H</div>
+        <div><h1>HashLab Admin</h1><div class="sub">License control · rolling SHA-256</div></div>
+      </div>
+      <h2>Đăng nhập quản trị</h2>
+      <p class="lead">Nhập admin key. Key thô chỉ được gửi qua HTTPS, server băm SHA-256 và so khớp với <span class="key-hint">ADMIN_KEY_SHA256</span> trong biến môi trường.</p>
+      <form id="loginForm">
+        <label for="adminKey">Admin key</label>
+        <input id="adminKey" type="password" autocomplete="current-password" placeholder="••••••••••••" required minlength="8" />
+        <div id="loginError" class="notice"></div>
+        <button class="btn btn-primary btn-wide" type="submit" style="margin-top:14px">Đăng nhập</button>
+      </form>
+      <p class="hint">Sai quá nhiều lần sẽ bị giới hạn theo IP. Không lưu admin key vào localStorage. Token phiên nằm trong sessionStorage và hết hạn theo cấu hình.</p>
+    </div>
+  </section>
+
+  <section id="dashboard" class="shell" style="display:none">
+    <header>
+      <div class="brand">
+        <div class="logo">H</div>
+        <div><h1>HashLab Admin</h1><div class="sub" id="serverInfo">License control</div></div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span class="pill"><span class="dot"></span>xác thực hợp lệ</span>
+        <button class="btn btn-ghost" id="refreshBtn">Làm mới</button>
+        <button class="btn btn-danger" id="logoutBtn">Đăng xuất</button>
+      </div>
+    </header>
+
+    <div class="grid stats">
+      <div class="stat"><b id="statKeys">–</b><span>Keys đang hoạt động</span></div>
+      <div class="stat"><b id="statBanned">–</b><span>Keys bị ban</span></div>
+      <div class="stat"><b id="statFiles">–</b><span>Payload files</span></div>
+      <div class="stat"><b id="statDefault" style="font-size:15px;line-height:1.6;font-family:ui-monospace,Menlo,monospace">–</b><span>File mặc định</span></div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-tab="keys">Keys</button>
+      <button class="tab" data-tab="files">Payload files</button>
+      <button class="tab" data-tab="audit">Audit log</button>
+      <button class="tab" data-tab="help">Hướng dẫn</button>
+    </div>
+
+    <div id="panel-keys" class="panel active" style="margin-top:14px">
+      <div class="two">
+        <div class="card">
+          <div class="toolbar"><div><div class="mono" style="color:var(--moss)">Danh sách key</div><p class="lead" style="margin-top:4px">Key thô không bao giờ được lưu; database chỉ giữ hash SHA-256 + pepper.</p></div></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Nhãn / gợi ý</th><th>Thiết bị</th><th>Trạng thái</th><th>Dùng</th><th></th></tr></thead>
+              <tbody id="keyRows"><tr><td colspan="5" class="muted">Đang tải…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="mono" style="color:var(--moss)">Tạo key mới</div>
+          <form id="keyForm">
+            <label for="keyLabel">Nhãn</label>
+            <input id="keyLabel" placeholder="Ví dụ: Khách A" maxlength="80" />
+            <label for="keyValue">Key tuỳ chỉnh (bỏ trống để tự sinh)</label>
+            <input id="keyValue" placeholder="HL-XXXX-XXXX" autocomplete="off" />
+            <div class="grid" style="grid-template-columns:1fr 1fr">
+              <div><label for="keyDevices">Số thiết bị</label><input id="keyDevices" type="number" min="1" max="20" value="1" /></div>
+              <div><label for="keyDays">Hết hạn sau (ngày)</label><input id="keyDays" type="number" min="0" placeholder="0 = vô hạn" /></div>
+            </div>
+            <div id="newKeyNotice" class="notice"></div>
+            <button class="btn btn-lime btn-wide" type="submit" style="margin-top:12px">Tạo key</button>
+          </form>
+          <p class="hint">Key được trả về đúng một lần sau khi tạo. Người dùng dán key vào loader; server băm và so sánh.</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-files" class="panel" style="margin-top:14px">
+      <div class="two">
+        <div class="card">
+          <div class="mono" style="color:var(--moss)">Payload trên server</div>
+          <p class="lead" style="margin-top:4px">File mặc định được chia chunk theo marker <span class="key-hint">--@@CHUNK 14</span>. Chunk phải là khối Lua hoàn chỉnh.</p>
+          <div id="fileList"></div>
+        </div>
+        <div class="card">
+          <div class="mono" style="color:var(--moss)">Upload / cập nhật</div>
+          <form id="fileForm">
+            <label for="fileName">Tên file (không cần .lua)</label>
+            <input id="fileName" placeholder="example" maxlength="48" />
+            <label for="fileContent">Nội dung Lua</label>
+            <textarea id="fileContent" placeholder="--@@CHUNK 6&#10;print('hello')" spellcheck="false"></textarea>
+            <label for="filePicker">Hoặc chọn file .lua</label>
+            <input id="filePicker" type="file" accept=".lua,.txt,text/plain" />
+            <div id="fileNotice" class="notice"></div>
+            <button class="btn btn-primary btn-wide" type="submit" style="margin-top:12px">Lưu payload</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-audit" class="panel" style="margin-top:14px">
+      <div class="card">
+        <div class="mono" style="color:var(--moss)">100 sự kiện gần nhất</div>
+        <div id="auditList" style="margin-top:10px"></div>
+      </div>
+    </div>
+
+    <div id="panel-help" class="panel" style="margin-top:14px">
+      <div class="card">
+        <div class="mono" style="color:var(--moss)">Vận hành an toàn</div>
+        <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:10px">
+          <div>
+            <p class="lead"><strong style="color:var(--ink)">Admin key</strong><br/>Chỉ lưu SHA-256 trong <span class="key-hint">ADMIN_KEY_SHA256</span>. Server so sánh constant-time và cấp token ngắn hạn. Đổi key = đổi biến môi trường trên Render.</p>
+            <p class="lead"><strong style="color:var(--ink)">User key</strong><br/>Hash có pepper trước khi lưu. Device được lưu dưới dạng hash HWID. Ban, xoá, reset thiết bị có hiệu lực ngay.</p>
+          </div>
+          <div>
+            <p class="lead"><strong style="color:var(--ink)">Payload &amp; chunk</strong><br/>Đây là nơi giữ logic. Client không nhận toàn bộ file cùng lúc, mỗi phản hồi có HMAC signature và SHA cuốn chiếu dùng một lần.</p>
+            <p class="lead"><strong style="color:var(--ink)">Giới hạn</strong><br/>Client vẫn có thể bị kiểm soát. Không coi obfuscation là bảo mật tuyệt đối; quyết định quan trọng phải nằm trên server.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>HashLab Admin · token hết hạn tự động</span>
+      <span><a href="/health" target="_blank" rel="noreferrer">/health</a> · <a href="/loader/bootstrap" target="_blank" rel="noreferrer">/loader/bootstrap</a></span>
+    </div>
+  </section>
+
+  <dialog id="viewDialog">
+    <div class="dlg-head"><strong id="viewTitle" style="font-size:13px">Xem</strong><button class="btn btn-ghost btn-sm" onclick="document.getElementById('viewDialog').close()">Đóng</button></div>
+    <div class="dlg-body"><pre id="viewBody"></pre></div>
+  </dialog>
+
+  <script>
+    const $ = (selector) => document.querySelector(selector);
+    const TOKEN_KEY = "hashlab_admin_token";
+    let token = sessionStorage.getItem(TOKEN_KEY) || "";
+    let filesCache = [];
+
+    function toast(message) {
+      const element = $("#toast");
+      element.textContent = message;
+      element.classList.add("show");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => element.classList.remove("show"), 2600);
+    }
+
+    async function api(path, options = {}) {
+      const headers = Object.assign({}, options.headers || {});
+      if (token) headers.Authorization = "Bearer " + token;
+      if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+      const response = await fetch("/admin/api" + path, { ...options, headers });
+      let data = null;
+      try { data = await response.json(); } catch {}
+      if (response.status === 401) { logout(); throw new Error("Phiên admin đã hết hạn."); }
+      if (!response.ok) throw new Error((data && data.error) || "HTTP " + response.status);
+      return data;
+    }
+
+    function showDashboard() {
+      $("#loginView").style.display = "none";
+      $("#dashboard").style.display = "block";
+      loadAll();
+    }
+
+    function logout() {
+      token = "";
+      sessionStorage.removeItem(TOKEN_KEY);
+      $("#dashboard").style.display = "none";
+      $("#loginView").style.display = "block";
+    }
+
+    $("#loginForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const errorBox = $("#loginError");
+      errorBox.classList.remove("show");
+      try {
+        const response = await fetch("/admin/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ adminKey: $("#adminKey").value }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Đăng nhập thất bại");
+        token = data.token;
+        sessionStorage.setItem(TOKEN_KEY, token);
+        $("#adminKey").value = "";
+        showDashboard();
+      } catch (error) {
+        errorBox.textContent = error.message;
+        errorBox.classList.add("show");
+      }
+    });
+
+    $("#logoutBtn").addEventListener("click", logout);
+    $("#refreshBtn").addEventListener("click", () => loadAll());
+
+    document.querySelectorAll(".tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((item) => item.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach((panel) => panel.classList.remove("active"));
+        tab.classList.add("active");
+        $("#panel-" + tab.dataset.tab).classList.add("active");
+      });
+    });
+
+    function escapeHtml(value) {
+      return String(value == null ? "" : value).replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      }[character]));
+    }
+
+    async function loadStats() {
+      const data = await api("/stats");
+      $("#statKeys").textContent = data.stats.keys.active;
+      $("#statBanned").textContent = data.stats.keys.banned;
+      $("#statFiles").textContent = data.stats.files;
+      $("#statDefault").textContent = data.stats.defaultFile;
+      $("#serverInfo").textContent = "License control · " + data.stats.keys.total + " keys · default: " + data.stats.defaultFile;
+    }
+
+    function statusBadge(record) {
+      if (record.banned) return '<span class="badge bad">Đã ban</span>';
+      if (record.expiresAt && Date.now() > new Date(record.expiresAt).getTime()) return '<span class="badge bad">Hết hạn</span>';
+      return '<span class="badge ok">Hoạt động</span>';
+    }
+
+    async function loadKeys() {
+      const data = await api("/keys");
+      const rows = data.keys.map((record) => `
+        <tr>
+          <td><div style="font-weight:600">${escapeHtml(record.label)}</div>
+              <div class="key-hint">${escapeHtml(record.hint)}</div>
+              <div class="muted mono" style="font-size:9px">${escapeHtml(record.id)}</div></td>
+          <td><div>${record.devices}/${record.maxDevices}</div>
+              <div class="muted">${record.lastUsedAt ? new Date(record.lastUsedAt).toLocaleString("vi-VN") : "chưa dùng"}</div></td>
+          <td>${statusBadge(record)}</td>
+          <td>${record.uses || 0}</td>
+          <td style="white-space:nowrap">
+            <button class="btn btn-ghost btn-sm" data-action="ban" data-id="${record.id}" data-banned="${record.banned ? "0" : "1"}">${record.banned ? "Mở khoá" : "Ban"}</button>
+            <button class="btn btn-ghost btn-sm" data-action="reset" data-id="${record.id}" title="Xoá toàn bộ thiết bị đã đăng ký">Reset</button>
+            <button class="btn btn-danger btn-sm" data-action="delete" data-id="${record.id}">Xoá</button>
+          </td>
+        </tr>`);
+      $("#keyRows").innerHTML = rows.join("") || '<tr><td colspan="5" class="muted">Chưa có key. Tạo key đầu tiên ở cột bên phải.</td></tr>';
+    }
+
+    $("#keyRows").addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-action]");
+      if (!button) return;
+      const id = button.dataset.id;
+      try {
+        if (button.dataset.action === "ban") {
+          await api("/keys/" + id, { method: "PATCH", body: JSON.stringify({ banned: button.dataset.banned === "1" }) });
+          toast(button.dataset.banned === "1" ? "Đã ban key." : "Đã mở khoá key.");
+        }
+        if (button.dataset.action === "reset") {
+          if (!confirm("Xoá toàn bộ thiết bị của key này?")) return;
+          await api("/keys/" + id + "/reset-devices", { method: "POST" });
+          toast("Đã reset thiết bị.");
+        }
+        if (button.dataset.action === "delete") {
+          if (!confirm("Xoá vĩnh viễn key này?")) return;
+          await api("/keys/" + id, { method: "DELETE" });
+          toast("Đã xoá key.");
+        }
+        await Promise.all([loadKeys(), loadStats()]);
+      } catch (error) { toast(error.message); }
+    });
+
+    $("#keyForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const notice = $("#newKeyNotice");
+      try {
+        const data = await api("/keys", {
+          method: "POST",
+          body: JSON.stringify({
+            label: $("#keyLabel").value,
+            key: $("#keyValue").value,
+            maxDevices: Number($("#keyDevices").value || 1),
+            days: Number($("#keyDays").value || 0),
+          }),
+        });
+        notice.textContent = "KEY MỚI (chỉ hiện một lần): " + data.plaintext;
+        notice.classList.add("show");
+        $("#keyLabel").value = "";
+        $("#keyValue").value = "";
+        await Promise.all([loadKeys(), loadStats()]);
+        try { await navigator.clipboard.writeText(data.plaintext); toast("Đã tạo key và sao chép."); }
+        catch { toast("Đã tạo key. Hãy sao chép ngay."); }
+      } catch (error) { toast(error.message); }
+    });
+
+    async function loadFiles() {
+      const data = await api("/files");
+      filesCache = data.files;
+      $("#fileList").innerHTML = data.files.map((file) => `
+        <div class="file">
+          <div>
+            <div class="file-name">${escapeHtml(file.name)}.lua
+              ${file.isDefault ? '<span class="badge def">mặc định</span>' : ""}</div>
+            <div class="file-meta">${file.size} B · ${escapeHtml(file.sha256.slice(0, 16))}… · ${new Date(file.updatedAt).toLocaleString("vi-VN")}</div>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap">
+            <button class="btn btn-ghost btn-sm" data-file-action="view" data-name="${file.name}">Xem</button>
+            ${file.isDefault ? "" : `<button class="btn btn-ghost btn-sm" data-file-action="default" data-name="${file.name}">Mặc định</button>`}
+            ${file.name === "example" ? "" : `<button class="btn btn-danger btn-sm" data-file-action="delete" data-name="${file.name}">Xoá</button>`}
+          </div>
+        </div>`).join("") || '<p class="muted">Chưa có file payload.</p>';
+    }
+
+    $("#fileList").addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-file-action]");
+      if (!button) return;
+      const name = button.dataset.name;
+      try {
+        if (button.dataset.fileAction === "view") {
+          const data = await api("/files/" + encodeURIComponent(name));
+          $("#viewTitle").textContent = name + ".lua";
+          $("#viewBody").textContent = data.content;
+          $("#viewDialog").showModal();
+        }
+        if (button.dataset.fileAction === "default") {
+          await api("/files/" + encodeURIComponent(name) + "/default", { method: "POST" });
+          toast("Đã đặt file mặc định.");
+          await loadFiles();
+        }
+        if (button.dataset.fileAction === "delete") {
+          if (!confirm("Xoá payload " + name + ".lua?")) return;
+          await api("/files/" + encodeURIComponent(name), { method: "DELETE" });
+          toast("Đã xoá payload.");
+          await loadFiles();
+        }
+      } catch (error) { toast(error.message); }
+    });
+
+    $("#filePicker").addEventListener("change", (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        $("#fileContent").value = String(reader.result || "");
+        if (!$("#fileName").value) $("#fileName").value = file.name.replace(/\.lua$/i, "");
+      };
+      reader.readAsText(file);
+    });
+
+    $("#fileForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const notice = $("#fileNotice");
+      notice.classList.remove("show");
+      try {
+        const data = await api("/files", {
+          method: "POST",
+          body: JSON.stringify({ name: $("#fileName").value, content: $("#fileContent").value }),
+        });
+        notice.textContent = "Đã lưu " + data.file.name + ".lua · SHA-256 " + data.file.sha256;
+        notice.style.background = "#eaf3d5";
+        notice.style.borderColor = "#c7dc9f";
+        notice.style.color = "#41621f";
+        notice.classList.add("show");
+        await Promise.all([loadFiles(), loadStats()]);
+        toast("Đã upload payload.");
+      } catch (error) {
+        notice.textContent = error.message;
+        notice.style.background = "#f8e9e3";
+        notice.style.borderColor = "#f2c8bd";
+        notice.style.color = "#8e3a21";
+        notice.classList.add("show");
+      }
+    });
+
+    async function loadAudit() {
+      const data = await api("/audit");
+      $("#auditList").innerHTML = data.audit.map((entry) => `
+        <div class="audit-row">
+          <span class="audit-time">${new Date(entry.at).toLocaleString("vi-VN")}</span>
+          <span class="audit-action">${escapeHtml(entry.action)}</span>
+          <span class="muted" style="flex:1">${escapeHtml(entry.detail)}</span>
+          <span class="mono" style="color:var(--moss);font-size:9px">${escapeHtml(entry.actor)}</span>
+        </div>`).join("") || '<p class="muted">Chưa có sự kiện.</p>';
+    }
+
+    async function loadAll() {
+      try {
+        await api("/session");
+        await Promise.all([loadStats(), loadKeys(), loadFiles(), loadAudit()]);
+      } catch (error) {
+        console.error(error);
+        if (token) toast(error.message);
+      }
+    }
+
+    if (token) {
+      api("/session").then(showDashboard).catch(() => logout());
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+!.env.example
+data/
+payloads/*.lua
+!payloads/example.lua
+*.log
+.DS_Store
+dist/
