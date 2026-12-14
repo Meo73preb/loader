@@ -21,17 +21,24 @@ const store = require("./lib/store");
 const security = require("./lib/security");
 const loader = require("./lib/loader");
 const { router: adminRouter } = require("./lib/admin");
+const { browserGuard, guardMode } = require("./lib/browser-guard");
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.1";
 const PORT = Number(process.env.PORT || 3000);
+const RAW_PUBLIC_URL = (process.env.PUBLIC_URL || "").trim();
+const PUBLIC_URL_PLACEHOLDER = /your-service|thay-bang|example\.com/i.test(RAW_PUBLIC_URL);
 const PUBLIC_URL = (
-  process.env.PUBLIC_URL ||
+  (!PUBLIC_URL_PLACEHOLDER && RAW_PUBLIC_URL) ||
   process.env.RENDER_EXTERNAL_URL ||
   `http://localhost:${PORT}`
 ).replace(/\/+$/, "");
 const SELF_PING_MS = Number(process.env.SELF_PING_MS || 300000);
+const OBFUSCATE_LOADER = process.env.OBFUSCATE_LOADER !== "0";
 
 store.load();
+
+const secretInfo = security.SECRET_STATUS;
+const secretStore = require("./lib/secret-store");
 
 const app = express();
 app.disable("x-powered-by");
@@ -107,8 +114,16 @@ app.get("/health", (_req, res) => {
     uptimeSeconds: Math.round(process.uptime()),
     sessions: loader.sessions.size,
     defaultFile: store.getDb().settings.defaultFile,
+    setup: secretInfo.mode,
+    adminConfigured: true,
+    loaderGuard: guardMode,
+    loaderObfuscated: OBFUSCATE_LOADER,
     time: new Date().toISOString(),
   });
+});
+
+app.get("/robots.txt", (_req, res) => {
+  res.type("text/plain").send("User-agent: *\nDisallow: /\n");
 });
 
 app.get("/", (_req, res) => {
@@ -149,6 +164,9 @@ app.use("/admin/api", adminLimiter, adminRouter);
 app.get("/livekeep", loaderLimiter, (_req, res) => {
   res.type("text/plain").send(`ok=1\nserver=hashlab\nversion=${VERSION}\ntime=${Date.now()}`);
 });
+
+// Trình duyệt xem trực tiếp URL loader sẽ nhận trang HTML rác (xem BROWSER_GUARD).
+app.use("/loader", browserGuard);
 
 app.get(["/loader/bootstrap", "/loader/bootstrap.lua"], loaderLimiter, (req, res) => {
   try {
@@ -192,6 +210,7 @@ app.post("/api/init", initLimiter, (req, res) => {
       sha: session.dynamicSha,
       file: result.file,
       steps: result.steps,
+      chunking: result.mode,
       interval: result.interval,
       expiresIn: result.expiresIn,
     });
@@ -207,6 +226,7 @@ app.post("/api/init", initLimiter, (req, res) => {
         `sha=${session.dynamicSha}`,
         `file=${result.file}`,
         `steps=${result.steps}`,
+        `chunking=${result.mode}`,
         `interval=${result.interval}`,
         `expires=${result.expiresIn}`,
         "",
@@ -275,7 +295,27 @@ app.listen(PORT, () => {
   console.log(`  File mặc định: ${db.settings.defaultFile} · keys: ${db.keys.length}`);
   console.log(`  Dữ liệu: ${store.DATA_DIR}`);
   console.log(`  ADMIN_KEY_SHA256: ${security.ADMIN_KEY_SHA256 ? "đã cấu hình" : "CHƯA CÓ"}`);
+  console.log(`  Chế độ bí mật: ${secretInfo.mode}${secretInfo.strict ? " (strict)" : ""}`);
   console.log("─".repeat(58));
+
+  for (const warning of secretInfo.warnings) console.warn(`[setup] ${warning}`);
+
+  if (secretStore.initialAdminKey) {
+    console.log("");
+    console.log("╔══════════════════════════════════════════════════════════════╗");
+    console.log("║  ADMIN KEY ĐƯỢC SINH TỰ ĐỘNG — CHỈ HIỂN THỊ Ở LẦN CHẠY ĐẦU  ║");
+    console.log("╚══════════════════════════════════════════════════════════════╝");
+    console.log(`  Admin key: ${secretStore.initialAdminKey}`);
+    console.log("  Đăng nhập tại /admin. File: data/SETUP_ADMIN_KEY.txt");
+    console.log("  Production: đặt ADMIN_KEY_SHA256 rồi set REQUIRE_ENV_SECRETS=1.");
+    console.log("");
+  } else if (secretInfo.adminSetupFile) {
+    console.log("");
+    console.log("[setup] Admin key đã được sinh tự động ở lần chạy trước.");
+    console.log(`[setup] Xem file: ${secretInfo.adminSetupFile}`);
+    console.log("[setup] Sau khi đăng nhập, nên chuyển sang ADMIN_KEY_SHA256 trong Render Environment.");
+    console.log("");
+  }
 
   if (!process.env.DISABLE_SELF_PING) {
     const ping = async () => {

@@ -1,7 +1,7 @@
 # Render Blueprint — New → Blueprint → connect repo.
-# Sau khi tạo service, mở Environment và bắt buộc điền:
-#   ADMIN_KEY_SHA256, PUBLIC_URL, KEY_PEPPER, HWID_PEPPER,
-#   CLIENT_VERIFY_SALT, ADMIN_SESSION_SECRET
+# Các pepper được Render tự sinh (generateValue). Admin key tự sinh ở lần chạy
+# đầu và in trong Logs; muốn cố định thì thêm ADMIN_KEY_SHA256 trong Environment.
+# PUBLIC_URL không bắt buộc: server tự dùng RENDER_EXTERNAL_URL.
 services:
   - type: web
     name: hashlab-anticrack
@@ -19,6 +19,10 @@ services:
         value: "1"
       - key: SELF_PING_MS
         value: "300000"
+      - key: BROWSER_GUARD
+        value: "on"
+      - key: OBFUSCATE_LOADER
+        value: "1"
       - key: KEY_PEPPER
         generateValue: true
       - key: HWID_PEPPER
@@ -27,7 +31,8 @@ services:
         generateValue: true
       - key: ADMIN_SESSION_SECRET
         generateValue: true
-      - key: ADMIN_KEY_SHA256
-        sync: false
-      - key: PUBLIC_URL
-        sync: false
+      # Admin key: nếu không đặt, lần chạy đầu server tự sinh và in trong Logs.
+      # Khuyến nghị: chạy `node tools/new-admin.js` rồi thêm ADMIN_KEY_SHA256
+      # trong Environment, sau đó đặt REQUIRE_ENV_SECRETS=1.
+      - key: REQUIRE_ENV_SECRETS
+        value: "0"

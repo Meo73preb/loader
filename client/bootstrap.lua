@@ -17,6 +17,18 @@ local CONFIG = {
   verifySalt = "__CLIENT_SALT__",
 }
 
+-- Render bắt buộc HTTPS (HTTP bị 301, một số HTTP client làm mất POST body).
+-- Tự nâng http:// thành https:// cho mọi host không phải localhost.
+do
+  local api = tostring(CONFIG.api or "")
+  if api:match("^http://") and not api:match("^http://localhost") and not api:match("^http://127%.0%.0%.1") then
+    api = api:gsub("^http://", "https://", 1)
+    CONFIG.api = api
+    print("[HashLab] Đã tự chuyển API sang HTTPS. Hãy sửa URL trong local script thành https:// để bảo vệ bước tải bootstrap.")
+  end
+  CONFIG.api = (CONFIG.api:gsub("/+$", ""))
+end
+
 local function log(...)
   print("[HashLab]", ...)
 end
@@ -263,7 +275,11 @@ while dynamicSha and dynamicSha ~= "-" do
 
   local fn, compileError = compile(chunk, "@hashlab/chunk" .. chunkNumber)
   if not fn then
-    error("[HashLab] Lỗi biên dịch chunk: " .. tostring(compileError), 0)
+    error(string.format(
+      "[HashLab] Lỗi biên dịch chunk %d/%s (%s, %s%%): %s — payload có thể chưa cân bằng 'end' hoặc đang dùng bản server cũ. Upload lại trong Admin (bản 1.1.1 tự tách an toàn, không cắt giữa function).",
+      chunkNumber, tostring(totalSteps > 0 and totalSteps or "?"), tostring(fileLabel),
+      tostring(percent), tostring(compileError)
+    ), 0)
   end
 
   local ok, runError = pcall(fn)
@@ -271,7 +287,10 @@ while dynamicSha and dynamicSha ~= "-" do
   fn = nil
 
   if not ok then
-    error("[HashLab] Lỗi thực thi chunk: " .. tostring(runError), 0)
+    error(string.format(
+      "[HashLab] Lỗi thực thi chunk %d/%s (%s): %s",
+      chunkNumber, tostring(totalSteps > 0 and totalSteps or "?"), tostring(fileLabel), tostring(runError)
+    ), 0)
   end
 
   if totalSteps > 0 then

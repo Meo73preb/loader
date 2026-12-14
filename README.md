@@ -2,13 +2,17 @@
 
 Bộ kit thật, chạy được độc lập:
 
-- **Render API** (Node.js 20 + Express 4) giữ payload, key và quyết định cấp quyền.
+- **Render API** (Node.js 20+ + Express 5) giữ payload, key và quyết định cấp quyền.
 - **Rolling SHA-256**: mỗi chặng cần SHA của chặng trước; SHA cũ bị huỷ ngay.
 - **HMAC-SHA256** trên từng chunk; client kiểm tra trước khi chạy.
 - **Admin panel** `/admin`: thêm/ban/xoá key, reset thiết bị, upload/xoá/đặt payload mặc định, audit log.
 - **Admin key chỉ lưu SHA-256** trong `ADMIN_KEY_SHA256`; user key lưu dạng SHA-256 + pepper.
+- **Tự khởi động an toàn**: thiếu secret thì tự sinh, lưu `data/secrets.json`; lần đầu còn tự sinh admin key và in trong Render Logs.
 - **Self-ping mỗi 5 phút** trong process + script/GitHub Action ping bên ngoài.
 - **Loader Lua** phía người dùng chỉ cần dán key và load `/loader/bootstrap`.
+- **Chống soi source**: trình duyệt nhận HTML rác; bootstrap được làm rối, xoá hết comment, chỉ giữ header `--[[ ]]`.
+- **Chia chunk an toàn**: không cắt giữa `function`/`if`; payload có `local` cấp cao nhất được gửi trọn 1 chunk.
+- **0 lỗ hổng npm audit** với Express 5.1+ (kiểm tra lại bằng `npm audit`).
 
 > Đây là lớp **tăng chi phí tấn công**, không phải bảo vệ tuyệt đối. Người kiểm soát máy
 > client vẫn có thể hook `loadstring`, đọc key hoặc bỏ qua kiểm tra chữ ký. Mọi quyết định
@@ -23,19 +27,25 @@ Bộ kit thật, chạy được độc lập:
 ├── server.js                 # Express app, API, self-ping
 ├── lib/
 │   ├── admin.js              # Admin API + auth
-│   ├── loader.js             # init / stream / rolling SHA / chunking
-│   ├── security.js           # hash, HMAC, token, env validation
+│   ├── loader.js             # init / stream / rolling SHA / bootstrap
+│   ├── lua-tools.js          # tokenizer Lua, kiểm tra khối, tách chunk an toàn
+│   ├── lua-obfuscator.js     # bộ làm rối bootstrap tự viết
+│   ├── browser-guard.js      # trình duyệt → HTML rác
+│   ├── decoy.js              # trang HTML rác ngẫu nhiên
+│   ├── security.js           # hash, HMAC, token
+│   ├── secret-store.js       # resolve env → file, tự sinh admin key lần đầu
 │   └── store.js              # JSON store, key/file/audit
-├── admin/index.html          # Admin panel một trang
+├── admin/index.html          # Admin panel một trang (+ phân tích chunk)
 ├── client/
 │   ├── loader.lua            # LOCAL SCRIPT phát cho người dùng
 │   ├── bootstrap.lua         # phần thân được ghép server-side
 │   ├── protected_env.lua     # môi trường cô lập
 │   └── sha256.lua            # SHA-256 + HMAC thuần Lua
-├── payloads/example.lua      # payload mẫu 7 chặng
+├── payloads/example.lua      # payload mẫu 7 chặng (marker --@@CHUNK)
 ├── tools/
 │   ├── hash-key.js           # SHA-256 của một key
-│   └── new-admin.js          # sinh admin key mới
+│   ├── new-admin.js          # sinh admin key mới
+│   └── obfuscate.js          # CLI làm rối một file Lua
 ├── scripts/keepalive.sh      # ping ngoài mỗi 5 phút
 ├── .github/workflows/keepalive.yml
 ├── render.yaml
@@ -48,13 +58,13 @@ Bộ kit thật, chạy được độc lập:
 
 ```bash
 npm install
-cp .env.example .env
+cp .env.example .env     # có thể để trống các secret khi thử local
 
-# Sinh bí mật
+# Khuyến nghị: sinh bí mật thật ngay từ đầu
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"   # LÀM 4 LẦN
 node tools/new-admin.js                                                    # admin key + hash
 
-# Điền .env:
+# Điền .env (tuỳ chọn nếu muốn tự sinh):
 # KEY_PEPPER, HWID_PEPPER, CLIENT_VERIFY_SALT, ADMIN_SESSION_SECRET
 # ADMIN_KEY_SHA256 (lấy từ tools/new-admin.js)
 # PUBLIC_URL=http://localhost:3000
@@ -63,7 +73,9 @@ node tools/new-admin.js                                                    # adm
 npm start
 ```
 
-Mở:
+Nếu để trống secret, server tự sinh và lưu `data/secrets.json`. Nếu chưa có
+`ADMIN_KEY_SHA256`, lần chạy đầu server in **admin key** ra console và ghi
+`data/SETUP_ADMIN_KEY.txt`. Mở:
 
 - Admin panel: <http://localhost:3000/admin>
 - Health: <http://localhost:3000/health>
@@ -76,28 +88,59 @@ trước khi lên production.**
 
 ## 3. Deploy Render
 
-### Cách A — Git + Blueprint
+### Cách nhanh nhất (không cần điền env trước)
 
 1. Push thư mục này lên một repo **Private** (không commit `.env`).
-2. Render → **New +** → **Blueprint** → chọn repo (đã có `render.yaml`).
-3. Mở service → **Environment**, điền:
+2. Render → **New +** → **Web Service** → chọn repo.
+   - Build: `npm install`
+   - Start: `npm start`
+   - Health check: `/health`
+   - Runtime: Node 20+ (Render tự đọc `package.json`)
+3. Deploy. Nếu chưa có secret, server **vẫn chạy** và tự sinh:
+   - `KEY_PEPPER`, `HWID_PEPPER`, `CLIENT_VERIFY_SALT`, `ADMIN_SESSION_SECRET`
+     → lưu `data/secrets.json`.
+   - Admin key → **in trong Render Logs** và ghi `data/SETUP_ADMIN_KEY.txt`.
+4. Mở **Logs**, tìm dòng `Admin key: ADM-...`. Đăng nhập `/admin` bằng key đó.
+5. Tạo key người dùng, upload payload. Sửa `API_URL` trong `client/loader.lua`.
 
-| Biến | Cách lấy |
+`PUBLIC_URL` không bắt buộc: server tự dùng `RENDER_EXTERNAL_URL`. `/health` trả
+`"setup":"auto-fallback"` khi đang dùng bí mật tự sinh.
+
+> **Render Free restart/redeploy có thể xoá filesystem.** Khi đó secret tự sinh
+> thay đổi và key cũ không còn khớp. Với production, hãy chuyển sang env vars
+> cố định (dưới đây) và/hoặc gắn Render Disk.
+
+### Cấu hình env cố định (khuyến nghị production)
+
+```bash
+node tools/new-admin.js
+# Lưu admin key thô vào password manager.
+# Lấy dòng ADMIN_KEY_SHA256=... để dán vào Render.
+
+openssl rand -hex 32   # KEY_PEPPER
+openssl rand -hex 32   # HWID_PEPPER
+openssl rand -hex 32   # CLIENT_VERIFY_SALT
+openssl rand -hex 32   # ADMIN_SESSION_SECRET
+```
+
+Render → service → **Environment**:
+
+| Biến | Giá trị |
 |---|---|
-| `PUBLIC_URL` | `https://ten-service.onrender.com` (nếu bỏ trống, server tự dùng `RENDER_EXTERNAL_URL`) |
-| `ADMIN_KEY_SHA256` | `node tools/new-admin.js` |
-| `KEY_PEPPER` | `openssl rand -hex 32` |
-| `HWID_PEPPER` | `openssl rand -hex 32` |
-| `CLIENT_VERIFY_SALT` | `openssl rand -hex 32` |
-| `ADMIN_SESSION_SECRET` | `openssl rand -hex 32` |
+| `ADMIN_KEY_SHA256` | hash 64 hex từ `node tools/new-admin.js` |
+| `KEY_PEPPER` | chuỗi random 64 ký tự |
+| `HWID_PEPPER` | chuỗi random 64 ký tự |
+| `CLIENT_VERIFY_SALT` | chuỗi random 64 ký tự |
+| `ADMIN_SESSION_SECRET` | chuỗi random 64 ký tự |
+| `PUBLIC_URL` | domain Render (không bắt buộc) |
+| `REQUIRE_ENV_SECRETS` | `1` khi đã đủ env — thiếu là dừng, không fallback |
 
-4. Deploy lại. Kiểm tra `PUBLIC_URL/health` trả `{"ok":true,...}`.
-5. Vào `/admin`, đăng nhập bằng **admin key thô** (không phải hash), tạo key người dùng.
-6. Sửa `API_URL` trong `client/loader.lua` thành domain Render.
+Rồi **Manual Deploy → Clear build cache & deploy**. Kiểm tra
+`PUBLIC_URL/health` trả `"ok":true` và `"setup":"env"`.
 
-Ở `NODE_ENV=production`, server **từ chối khởi động** nếu còn secret mẫu
-(`thay-bang…`) hoặc `ADMIN_KEY_SHA256` không phải 64 ký tự hex. Đây là cố ý:
-tránh deploy nhầm cấu hình mẫu lên Internet.
+`render.yaml` đi kèm đã tạo sẵn các secret bằng `generateValue`, nên Blueprint
+cũng chạy được mà không cần nhập tay. Admin key vẫn tự sinh ở lần đầu nếu
+`ADMIN_KEY_SHA256` chưa có.
 
 ### Cách B — Web Service thủ công
 
@@ -106,6 +149,43 @@ tránh deploy nhầm cấu hình mẫu lên Internet.
 - Health check path: `/health`
 - Runtime: Node 20+
 - **Không** đặt admin key thô trong mã, repo hay biến `NEXT_PUBLIC_*`.
+
+---
+
+### 🔧 Lỗi đã gặp: `[FATAL] Thiếu biến môi trường KEY_PEPPER`
+
+Đây là thông báo cũ khi service chạy production mà chưa có secret. Bản **1.1.0**
+đã sửa: server tự sinh bí mật và tự sinh admin key thay vì dừng. Có 2 cách xử lý:
+
+**Cách 1 — deploy bản mới (nhanh):**
+1. Tải ZIP mới trên trang HashLab (mục Deploy kit) và push lại repo.
+2. Render → **Manual Deploy** (có thể Clear build cache).
+3. Mở Logs, lấy `Admin key: ADM-...` → đăng nhập `/admin`.
+
+**Cách 2 — điền env cho bản cũ (Render Environment):**
+
+```
+KEY_PEPPER=<openssl rand -hex 32>
+HWID_PEPPER=<openssl rand -hex 32>
+CLIENT_VERIFY_SALT=<openssl rand -hex 32>
+ADMIN_SESSION_SECRET=<openssl rand -hex 32>
+ADMIN_KEY_SHA256=<node tools/new-admin.js>
+```
+
+Sau đó **Manual Deploy → Deploy latest commit**. Nếu vẫn báo thiếu, kiểm tra
+biến đã lưu đúng service đang chạy và không có khoảng trắng thừa.
+
+Sau khi đã đủ env, đặt `REQUIRE_ENV_SECRETS=1` để lần sau thiếu env sẽ báo lỗi
+rõ ràng thay vì âm thầm tự sinh bí mật mới.
+
+**Quên admin key:** thêm `RESET_ADMIN_KEY=1` vào Environment → deploy → lấy dòng
+`Admin key: ADM-...` trong Logs → đăng nhập → **xoá biến `RESET_ADMIN_KEY`**.
+Nếu để nguyên, mỗi lần restart key admin lại đổi. Cách khác: đặt
+`ADMIN_KEY_SHA256` mới (từ `node tools/new-admin.js`) rồi deploy.
+
+> Đổi pepper/salt sẽ làm key cũ và session cũ không còn hiệu lực. Khi chuyển từ
+> tự sinh sang env, hãy tạo lại key người dùng (hoặc copy giá trị trong
+> `data/secrets.json` nếu filesystem còn giữ).
 
 ---
 
@@ -224,13 +304,18 @@ một nguồn ngoài:
 
 ## 8. Lưu trữ trên Render Free
 
-`data/db.json`, `payloads/*.lua` và audit nằm trên filesystem cục bộ. Render Free
-là **ephemeral**: deploy/restart có thể làm mất dữ liệu. Chọn một trong:
+`data/db.json`, `data/secrets.json`, `data/SETUP_ADMIN_KEY.txt`,
+`payloads/*.lua` và audit nằm trên filesystem cục bộ. Render Free là **ephemeral**:
+deploy/restart có thể làm mất dữ liệu. Chọn một trong:
 
 1. Render Disk (gói trả phí) + `DATA_DIR=/var/data` và `PAYLOAD_DIR=/var/data/payloads`.
 2. Lưu DB ra ngoài (Supabase/Postgres/Upstash) — cần viết thêm adapter.
-3. Backup định kỳ `data/db.json` + `payloads/` ra nơi khác.
+3. Backup định kỳ `data/` + `payloads/` ra nơi khác.
 4. Với production thật, dùng VPS + persistent disk.
+
+Nếu **không** dùng env cho secret, hãy chắc chắn `DATA_DIR` nằm trên disk bền vững.
+Nếu không, mỗi lần restart secret mới được sinh → key và admin key cũ không còn
+hiệu lực. Đây là lý do env vars là lựa chọn khuyến nghị cho production.
 
 Kit này chủ ý giữ zero-database để dễ chạy thử. Đừng coi JSON store là nguồn dữ
 liệu giao dịch cho hàng chục nghìn key.
@@ -252,11 +337,103 @@ liệu giao dịch cho hàng chục nghìn key.
   tất cả chunk đã chạy. Obfuscation chỉ làm chậm.
 - **Giữ quyết định quan trọng trên server**: nếu logic “chất xám” có thể chạy như
   API và client chỉ nhận kết quả, hãy chọn kiến trúc đó.
+- **Browser guard và obfuscation chỉ là lớp làm khó**: UA/header giả được, blob
+  có thể bị giải mã khi chạy. Xem mục 11–12.
 - Chỉ kiểm thử trên hệ thống bạn sở hữu/được cấp phép.
 
 ---
 
-## 10. Kiểm tra nhanh sau deploy
+## 10. Chia chunk an toàn — fix lỗi `Expected 'end'`
+
+Triệu chứng cũ:
+
+```
+[HashLab] Lỗi biên dịch chunk: hashlab/chunk1:99: Expected 'end'
+(to close 'function' at line 95), got <eof>
+```
+
+Nguyên nhân: bản ≤ 1.1.0 chia payload theo **số dòng** khi file không có marker,
+nên cắt ngang một `function`. Bản **1.1.1** thay hoàn toàn cách chia:
+
+| Tình huống | Cách server xử lý |
+|---|---|
+| Có marker `--@@CHUNK 50` | Chia theo marker (chỉ nhận marker là comment thật, không nhầm trong long string). Section thiếu cân bằng được gộp với section kế tiếp. |
+| Không marker, không có `local` cấp cao nhất | Tự tách tại ranh giới khối Lua cấp cao nhất (sau `end`/`until`/câu lệnh đã đóng, khi token kế tiếp mở câu lệnh mới). Tối đa `CHUNK_COUNT` chunk. |
+| Có `local` cấp cao nhất | Gửi **trọn 1 chunk** (100%). `local` không sống xuyên chunk nên đây là cách duy nhất giữ đúng ngữ nghĩa Lua gốc. |
+| Payload chỉ là một khối lớn / không có ranh giới an toàn | Gửi trọn 1 chunk. |
+
+Vì sao `local` cấp cao nhất phải gửi trọn? Mỗi chunk là một hàm Lua được
+`loadstring` riêng. `local x` ở chunk 1 không tồn tại trong chunk 2. Muốn chia
+nhiều chunk, hãy dùng `_M.state` (protected env) hoặc biến toàn cục trong env —
+giống `payloads/example.lua`. Biến toàn cục và `function foo()` ở cấp cao nhất
+sống xuyên chunk vì cùng ghi vào protected env.
+
+Admin hiển thị kế hoạch chia chunk ngay khi lưu file và có nút **Kiểm tra chunk**
+(`POST /admin/api/files/analyze`) — không cần upload trước.
+
+Chẩn đoán nhanh khi loader báo lỗi biên dịch: lỗi bây giờ ghi rõ
+`chunk X/Y (tên-file, phần trăm)`. Nếu payload thật sự thiếu `end` hoặc sai cú pháp
+Luau, sửa payload rồi upload lại. Nếu bạn đang chạy bản cũ trên Render, deploy
+lại bản 1.1.1 rồi upload lại file.
+
+---
+
+## 11. Chống soi source bằng trình duyệt
+
+`BROWSER_GUARD` (mặc định `on`):
+
+| Giá trị | Hành động |
+|---|---|
+| `on` | Request giống điều hướng tài liệu của trình duyệt tới `/loader/*` → **trang HTML rác ngẫu nhiên** (không chứa code, salt, tên file hay payload thật). `view-source:` cũng nhận trang này. |
+| `strict` | Mọi `User-Agent` trình duyệt đều nhận trang rác. Chặn luôn `fetch()` trong devtools, nhưng có thể chặn nhầm executor dùng UA Chrome. |
+| `off` | Tắt guard (chỉ dùng khi debug). |
+
+- `/robots.txt` trả `Disallow: /`; trang rác có `noindex, nofollow, noarchive`.
+- Client Lua (Roblox `HttpGet` → `Roblox/WinInet`, `http_request`, `syn.request`,
+  `curl`, `http_request` của LuaSocket...) có UA không phải trình duyệt nên vẫn
+  nhận Lua. Nếu executor của bạn dùng UA Chrome, thêm vào
+  `CLIENT_UA_ALLOWLIST=MyExecutor` hoặc đặt `BROWSER_GUARD=on`/`off`.
+- Khi `BROWSER_GUARD=strict`, muốn test bằng trình duyệt thì tạm đặt `off`, hoặc
+  dùng `curl` (không có UA trình duyệt).
+- Trang rác có script chặn `F12`, `Ctrl+U`, `Ctrl+Shift+I/J/C`, chuột phải — chỉ
+  mang tính làm khó chịu, không phải bảo mật.
+
+**Giới hạn:** thứ gì chạy trong trình duyệt cũng có thể bị vượt qua. `fetch()`
+trong devtools có UA Chrome nhưng không có `Sec-Fetch-Dest: document` nên với
+`on` vẫn nhận Lua; đặt `strict` để chặn. Người dùng thành thạo chỉ cần đổi UA
+bằng curl là lấy được blob. Guard chỉ ngăn người xem thông thường.
+
+---
+
+## 12. Làm rối loader (obfuscator tự viết)
+
+`OBFUSCATE_LOADER=1` (mặc định). Mỗi lần khởi động, `GET /loader/bootstrap` trả:
+
+```
+--[[ HashLab secure loader v1.1.1 · bootstrap tự động · ... · chỉ giữ comment này ]]
+local a={"....hex....","...."); local o={...}; local h="" ...
+... giải mã ... (loadstring or load)(table.concat(b),"@hashlab/secure")
+```
+
+- **Xoá toàn bộ comment** (ngắn và dài) khỏi code trước khi đóng gói; chỉ còn
+  đúng một comment `--[[ ... ]]` ở đầu để nhận diện.
+- Tokenize Lua/Luau để không xoá nhầm `--` nằm trong chuỗi.
+- Cộng byte modulo 256 với khóa ngẫu nhiên, hex hoá, cắt thành 3–5 mảnh,
+  xáo thứ tự và giấu trong bảng Lua; wrapper nhỏ giải mã rồi `load`.
+- Cache theo nội dung; restart server sẽ sinh obfuscation mới.
+- `OBFUSCATE_LOADER=0` để trả nguyên bootstrap khi debug (có đầy đủ comment).
+- `client/loader.lua` (local script) không tự làm rối. Muốn làm rối thêm:
+  `node tools/obfuscate.js client/loader.lua -o client/loader.obf.lua`
+  (nhớ rà lại chỗ dán key; CLI sẽ xoá comment hướng dẫn).
+
+**Không phải mã hoá.** Attacker hook `loadstring`/`load`, dump bộ nhớ hoặc chạy
+`/loader/bootstrap` bằng `curl` sẽ có được source sau khi giải mã. Đừng đặt
+admin key hay secret vĩnh viễn trong bootstrap. `CLIENT_VERIFY_SALT` và
+`/api/init` vẫn nằm trong tầm với của client bị kiểm soát.
+
+---
+
+## 13. Kiểm tra nhanh sau deploy
 
 ```bash
 curl -s https://YOUR.onrender.com/health
@@ -266,8 +443,30 @@ curl -s -X POST https://YOUR.onrender.com/api/init \
   --data 'key=KEY-CUA-BAN&hwid=test-device'
 ```
 
-Kỳ vọng: `/health` → `{"ok":true}`; bootstrap chứa `local CONFIG` và
-URL đúng; init trả `ok=1`, `session=...`, `sha=...` hoặc lỗi rõ ràng.
+Kỳ vọng: `/health` → `{"ok":true, ... "loaderGuard":"on","loaderObfuscated":true}`;
+bootstrap bắt đầu bằng `--[[ HashLab secure loader ...` và chỉ có đúng một dòng
+chứa `--` (header); init trả `ok=1`, `session=...`, `sha=...`, `chunking=markers|auto|single`.
+
+```bash
+# Trình duyệt (hoặc thẻ trình duyệt) → HTML rác
+curl -s -A 'Mozilla/5.0 (Windows NT 10.0) Chrome/126.0' -H 'Accept: text/html' \
+  -H 'Sec-Fetch-Dest: document' -H 'Sec-Fetch-Mode: navigate' \
+  https://YOUR.onrender.com/loader/bootstrap | head -c 80
+# → <!doctype html> ...
+
+# Client HTTP thường → Lua đã làm rối
+curl -s -A 'Roblox/WinInet' https://YOUR.onrender.com/loader/bootstrap | head -c 80
+# → --[[ HashLab secure loader v1.1.1 ...
+```
+
+Kiểm tra chunk mà không cần chạy loader: trong Admin bấm **Kiểm tra chunk** sau khi
+dán payload, hoặc:
+
+```bash
+curl -s -X POST https://YOUR.onrender.com/admin/api/files/analyze \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"example","content":"print(1)\nprint(2)"}'
+```
 
 Nếu thấy `ok=0` + `error=...`, đọc audit log trong Admin để biết lý do
 (key sai, hết hạn, bị ban, vượt thiết bị, sai SHA cuốn chiếu).

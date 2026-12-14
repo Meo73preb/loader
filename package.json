@@ -1,6 +1,6 @@
 {
   "name": "hashlab-anticrack-server",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Render-ready license API with rolling SHA-256 chunks, hashed keys and a protected admin panel.",
   "type": "commonjs",
@@ -11,13 +11,13 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "check": "node --check server.js && node --check lib/security.js && node --check lib/store.js && node --check lib/loader.js && node --check lib/admin.js",
+    "check": "node --check server.js && node --check lib/security.js && node --check lib/secret-store.js && node --check lib/store.js && node --check lib/loader.js && node --check lib/admin.js && node --check lib/lua-tools.js && node --check lib/lua-obfuscator.js && node --check lib/browser-guard.js && node --check lib/decoy.js && node --check tools/obfuscate.js",
     "hash-key": "node tools/hash-key.js",
     "new-admin": "node tools/new-admin.js"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
-    "express": "4.21.2",
+    "express": "^5.1.0",
     "express-rate-limit": "7.5.0",
     "helmet": "8.0.0"
   }

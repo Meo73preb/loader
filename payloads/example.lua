@@ -44,8 +44,10 @@ print("[HashLab] 28% · Đã nạp helper.")
 -- Chặng 4: kiểm tra tính hợp lệ cơ bản.
 assert(type(HL.hwid) == "string" and #HL.hwid > 0, "Thiếu HWID")
 assert(type(_M.state.fingerprint) == "function", "Helper chưa được nạp")
-local sample = _M.state.fingerprint("hashlab-demo")
-print("[HashLab] 36% · Fingerprint demo: " .. sample:sub(1, 16) .. "…")
+-- Không khai báo `local` ở cấp cao nhất: biến local không sống xuyên chunk.
+-- Dùng _M.state (bảng ẩn dùng chung) hoặc biến toàn cục trong env.
+_M.state.sample = _M.state.fingerprint("hashlab-demo")
+print("[HashLab] 36% · Fingerprint demo: " .. _M.state.sample:sub(1, 16) .. "…")
 
 --@@CHUNK 69
 -- Chặng 5: định nghĩa tính năng chính, chưa kích hoạt.

@@ -81,6 +81,11 @@
     .dlg-body{padding:16px}
     .dlg-body pre{background:#071b12;color:#d5e6da;border-radius:10px;padding:13px;overflow:auto;font:11px/1.65 ui-monospace,Menlo,monospace;max-height:46vh;white-space:pre-wrap;word-break:break-word}
     .hint{font-size:10.5px;line-height:1.6;color:var(--moss);margin-top:10px}
+    .planbox{display:none;margin-top:12px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:11px 12px;font-size:11px;line-height:1.65}
+    .planbox.show{display:block}
+    .planbox h3{margin:0 0 4px;font-size:12px;letter-spacing:-.01em}
+    .planbox ul{margin:6px 0 0;padding-left:16px;color:#8e4a36}
+    .chunkpill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 8px;margin:3px 4px 0 0;font:10px/1.6 ui-monospace,Menlo,monospace;background:var(--paper)}
     .footer{margin-top:26px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--moss);font-size:10px}
     @media(max-width:860px){.two{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
   </style>
@@ -103,6 +108,7 @@
         <button class="btn btn-primary btn-wide" type="submit" style="margin-top:14px">Đăng nhập</button>
       </form>
       <p class="hint">Sai quá nhiều lần sẽ bị giới hạn theo IP. Không lưu admin key vào localStorage. Token phiên nằm trong sessionStorage và hết hạn theo cấu hình.</p>
+      <p class="hint" style="border-top:1px solid var(--line);padding-top:10px">Nếu lần deploy đầu chưa đặt <span class="key-hint">ADMIN_KEY_SHA256</span>, server tự sinh admin key và in trong <strong>Render Logs</strong> (và file <span class="key-hint">data/SETUP_ADMIN_KEY.txt</span>). Hãy đăng nhập rồi chuyển key sang Environment.</p>
     </div>
   </section>
 
@@ -180,7 +186,12 @@
             <label for="filePicker">Hoặc chọn file .lua</label>
             <input id="filePicker" type="file" accept=".lua,.txt,text/plain" />
             <div id="fileNotice" class="notice"></div>
-            <button class="btn btn-primary btn-wide" type="submit" style="margin-top:12px">Lưu payload</button>
+            <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+              <button class="btn btn-primary" type="submit" style="flex:1;justify-content:center">Lưu payload</button>
+              <button class="btn btn-ghost" type="button" id="analyzeBtn" title="Chỉ phân tích cách chia chunk, không lưu file">Kiểm tra chunk</button>
+            </div>
+            <div id="chunkReport" class="planbox"></div>
+            <p class="hint">Upload xong server tự phân tích. Payload có <span class="key-hint">local</span> cấp cao nhất sẽ được gửi trọn 1 chunk; payload không có local cấp cao nhất hoặc có marker <span class="key-hint">--@@CHUNK</span> sẽ được chia nhiều chunk.</p>
           </form>
         </div>
       </div>
@@ -380,6 +391,37 @@
       } catch (error) { toast(error.message); }
     });
 
+    function renderPlan(plan) {
+      const box = $("#chunkReport");
+      if (!plan) { box.classList.remove("show"); box.innerHTML = ""; return; }
+      const modeLabel = {
+        markers: "chia theo marker --@@CHUNK",
+        auto: "tự tách tại ranh giới khối lệnh",
+        single: "gửi trọn 1 chunk (an toàn)",
+        empty: "rỗng",
+      }[plan.mode] || plan.mode;
+      const pills = (plan.chunks || []).map((chunk) =>
+        '<span class="chunkpill">' + chunk.percent + "% · " + chunk.lines + " dòng</span>").join("");
+      const warnings = (plan.warnings || []).length
+        ? "<ul><li>" + plan.warnings.map(escapeHtml).join("</li><li>") + "</li></ul>" : "";
+      box.innerHTML =
+        "<h3>" + (plan.chunkCount || 0) + " chunk · " + escapeHtml(modeLabel) + "</h3>" +
+        '<div class="muted">' + (plan.balanced ? "Cân bằng khối/ngoặc: OK" : "⚠ Chưa chắc cân bằng — kiểm tra lại end/until hoặc chạy thử loader") + "</div>" +
+        "<div>" + pills + "</div>" + warnings;
+      box.classList.add("show");
+    }
+
+    $("#analyzeBtn").addEventListener("click", async () => {
+      try {
+        const data = await api("/files/analyze", {
+          method: "POST",
+          body: JSON.stringify({ name: $("#fileName").value, content: $("#fileContent").value }),
+        });
+        renderPlan(data.plan);
+        toast("Đã phân tích chunk.");
+      } catch (error) { toast(error.message); }
+    });
+
     async function loadFiles() {
       const data = await api("/files");
       filesCache = data.files;
@@ -389,6 +431,7 @@
             <div class="file-name">${escapeHtml(file.name)}.lua
               ${file.isDefault ? '<span class="badge def">mặc định</span>' : ""}</div>
             <div class="file-meta">${file.size} B · ${escapeHtml(file.sha256.slice(0, 16))}… · ${new Date(file.updatedAt).toLocaleString("vi-VN")}</div>
+            <div class="file-meta">${file.chunkCount || 0} chunk · ${escapeHtml(file.chunkMode || "—")}${file.balanced ? "" : " · ⚠ chưa chắc cân bằng"}${file.planWarnings ? " · " + file.planWarnings + " cảnh báo" : ""}</div>
           </div>
           <div style="display:flex;gap:5px;flex-wrap:wrap">
             <button class="btn btn-ghost btn-sm" data-file-action="view" data-name="${file.name}">Xem</button>
@@ -448,6 +491,7 @@
         notice.style.borderColor = "#c7dc9f";
         notice.style.color = "#41621f";
         notice.classList.add("show");
+        renderPlan(data.plan);
         await Promise.all([loadFiles(), loadStats()]);
         toast("Đã upload payload.");
       } catch (error) {
