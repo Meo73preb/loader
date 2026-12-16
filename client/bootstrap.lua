@@ -17,16 +17,9 @@ local CONFIG = {
   verifySalt = "__CLIENT_SALT__",
 }
 
--- Render bắt buộc HTTPS (HTTP bị 301, một số HTTP client làm mất POST body).
--- Tự nâng http:// thành https:// cho mọi host không phải localhost.
-do
-  local api = tostring(CONFIG.api or "")
-  if api:match("^http://") and not api:match("^http://localhost") and not api:match("^http://127%.0%.0%.1") then
-    api = api:gsub("^http://", "https://", 1)
-    CONFIG.api = api
-    print("[HashLab] Đã tự chuyển API sang HTTPS. Hãy sửa URL trong local script thành https:// để bảo vệ bước tải bootstrap.")
-  end
-  CONFIG.api = (CONFIG.api:gsub("/+$", ""))
+CONFIG.api = (tostring(CONFIG.api or ""):gsub("/+$", ""))
+if CONFIG.api:match("^http://") and not CONFIG.api:match("^http://localhost") and not CONFIG.api:match("^http://127%.0%.0%.1") then
+  warn("[HashLab] Cảnh báo: API đang dùng HTTP. Server sẽ từ chối kết nối. Hãy đổi sang HTTPS.")
 end
 
 local function log(...)
@@ -239,8 +232,8 @@ local chunkNumber = 0
 while dynamicSha and dynamicSha ~= "-" do
   chunkNumber = chunkNumber + 1
 
+  -- Không gửi key trong từng request stream. Session đã xác thực và có thời hạn ngắn.
   local body = table.concat({
-    "key=" .. encode(key),
     "session=" .. encode(session),
     "sha=" .. encode(dynamicSha),
   }, "&")

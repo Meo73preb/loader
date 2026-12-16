@@ -322,24 +322,28 @@ liệu giao dịch cho hàng chục nghìn key.
 
 ---
 
-## 9. Giới hạn bảo mật (đọc kỹ)
+## 9. Đề xuất bảo mật & Giới hạn (v1.2.0)
 
-- **Client không đáng tin.** Attacker kiểm soát máy có thể dump chunk, hook
-  `loadstring`, đọc `HashLabKey`, patch bootstrap hoặc tự gọi API.
-- **Salt trong bootstrap có thể bị trích xuất.** HMAC chỉ phát hiện sửa gói tin
-  ngẫu nhiên; không chống client bị kiểm soát. Muốn mạnh hơn: dùng chữ ký bất
-  đối xứng (Ed25519) và chỉ đưa public key xuống client.
-- **HWID do client cung cấp** nên có thể bị giả. Nó giúp quản lý thiết bị, không
-  phải bằng chứng tuyệt đối.
-- **Chống replay** nằm ở server: mỗi SHA chỉ dùng một lần, phiên hết hạn sau
-  `SESSION_TTL_MS`. Đúng.
-- **Không gửi toàn bộ payload** một lần, nhưng attacker kiên nhẫn vẫn có thể dump
-  tất cả chunk đã chạy. Obfuscation chỉ làm chậm.
-- **Giữ quyết định quan trọng trên server**: nếu logic “chất xám” có thể chạy như
-  API và client chỉ nhận kết quả, hãy chọn kiến trúc đó.
-- **Browser guard và obfuscation chỉ là lớp làm khó**: UA/header giả được, blob
-  có thể bị giải mã khi chạy. Xem mục 11–12.
-- Chỉ kiểm thử trên hệ thống bạn sở hữu/được cấp phép.
+- **Giữ quyết định trên Server**: Đừng xem obfuscation là bảo vệ mã nguồn. Loader
+  làm chậm việc sao chép, nhưng khi mã chạy trên máy người dùng, họ vẫn có thể
+  lưu hoặc sửa nó. Muốn giữ kín logic giá trị, hãy chạy nó phía server qua API.
+- **Bỏ bí mật khỏi Client**: `CLIENT_VERIFY_SALT` hiện nằm trong loader để ký HMAC
+  nhằm chống sửa gói tin (MITM cơ bản). Nó **không chống được** chủ máy vì họ có
+  thể trích xuất salt này. *Cải tiến (nâng cao)*: Dùng chữ ký bất đối xứng (Ed25519).
+  Server ký bằng khoá riêng, client chỉ chứa khoá công khai để xác minh. Do thư
+  viện Ed25519 thuần Lua khá nặng, kit này giữ lại HMAC cho nhẹ, nhưng bạn nên
+  biết giới hạn của nó.
+- **Quản lý Phiên (Session Token)**: Không gửi License Key trong từng request tải chunk.
+  Bản 1.2.0 đã xoá `key` khỏi `/api/stream`. Xác thực một lần ở `/init`, sau đó cấp
+  token phiên (`session`) ngẫu nhiên, thời hạn ngắn, trói buộc với file.
+- **HWID là rủi ro định danh**: `gethwid()` hay `GetClientId()` có thể bị giả mạo.
+  Kit chỉ lưu hash của HWID (cộng pepper). Nếu không thật sự cần giới hạn thiết bị,
+  hãy tắt tính năng này để bảo vệ quyền riêng tư người dùng.
+- **HTTPS Only**: Bản 1.2.0 từ chối toàn bộ request HTTP thường tại server. Phải
+  cấu hình URL trong loader là `https://`.
+- **Luôn giả định Client bị kiểm soát**: Attacker có thể dump chunk đã nhận,
+  hook `loadstring`, đọc `HashLabKey`, hoặc patch tiến trình. Đừng đặt Admin Key
+  hay bất kỳ token vận hành nào vào payload Lua.
 
 ---
 

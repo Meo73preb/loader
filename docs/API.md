@@ -103,8 +103,9 @@ lưu. Giới hạn thiết bị áp dụng tại đây.
 Body:
 
 ```
-key=<urlencoded>&session=<id>&sha=<rolling sha>
+session=<id>&sha=<rolling sha>
 ```
+(Bản 1.2.0 đã xoá yêu cầu gửi `key` trong mỗi request tải chunk. Session ID là token ngắn hạn đã được xác thực).
 
 Thành công (200):
 

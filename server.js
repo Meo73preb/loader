@@ -23,7 +23,7 @@ const loader = require("./lib/loader");
 const { router: adminRouter } = require("./lib/admin");
 const { browserGuard, guardMode } = require("./lib/browser-guard");
 
-const VERSION = "1.1.1";
+const VERSION = "1.2.0";
 const PORT = Number(process.env.PORT || 3000);
 const RAW_PUBLIC_URL = (process.env.PUBLIC_URL || "").trim();
 const PUBLIC_URL_PLACEHOLDER = /your-service|thay-bang|example\.com/i.test(RAW_PUBLIC_URL);
@@ -104,6 +104,13 @@ const adminLimiter = rateLimit({
   standardHeaders: "draft-7",
   legacyHeaders: false,
   handler: (_req, res) => res.status(429).json({ error: "Quá nhiều yêu cầu admin." }),
+});
+
+app.use((req, res, next) => {
+  if (req.headers["x-forwarded-proto"] === "http") {
+    return apiError(res, 403, "Bắt buộc sử dụng HTTPS.");
+  }
+  next();
 });
 
 app.get("/health", (_req, res) => {
@@ -239,7 +246,6 @@ app.post("/api/stream", streamLimiter, (req, res) => {
   const result = loader.streamChunk({
     session: body.session,
     sha: body.sha || body.currentSha,
-    key: body.key,
   });
 
   if (result.error) {
