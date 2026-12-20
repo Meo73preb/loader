@@ -3,7 +3,7 @@
 
 /**
  * Tính SHA-256 của một key.
- * Dùng cho ADMIN_KEY_SHA256 (.env / Vercel Environment Variables).
+ * Dùng cho ADMIN_KEY_SHA256 (.env / Render Environment).
  *
  *   node tools/hash-key.js "mat-khau-admin-rat-manh"
  *   node tools/hash-key.js            -> đọc key từ stdin (không lưu shell history)

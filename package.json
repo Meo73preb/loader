@@ -2,7 +2,7 @@
   "name": "hashlab-anticrack-server",
   "version": "1.4.0",
   "private": true,
-  "description": "Vercel-ready license API with PostgreSQL-backed state, admin panel, and Lua loader.",
+  "description": "Render-ready license API with rolling SHA-256 chunks, hashed keys, hardened obfuscation v3 and protected admin panel.",
   "type": "commonjs",
   "main": "server.js",
   "engines": {
@@ -11,15 +11,15 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "check": "node --check server.js && node --check api/index.js && node --check admin/admin.js && node --check lib/security.js && node --check lib/secret-store.js && node --check lib/store.js && node --check lib/loader.js && node --check lib/admin.js && node --check lib/lua-tools.js && node --check lib/lua-obfuscator.js && node --check lib/browser-guard.js && node --check lib/decoy.js && node --check tools/obfuscate.js",
+    "check": "node --check server.js && node --check lib/security.js && node --check lib/secret-store.js && node --check lib/store.js && node --check lib/loader.js && node --check lib/admin.js && node --check lib/lua-tools.js && node --check lib/lua-obfuscator.js && node --check lib/browser-guard.js && node --check lib/decoy.js && node --check tools/obfuscate.js",
     "hash-key": "node tools/hash-key.js",
-    "new-admin": "node tools/new-admin.js"
+    "new-admin": "node tools/new-admin.js",
+    "test:obf": "node tools/obfuscate.js payloads/example.lua --header \"test\" | head -c 500"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
     "express-rate-limit": "7.5.0",
-    "helmet": "8.0.0",
-    "pg": "^8.23.1"
+    "helmet": "8.0.0"
   }
 }

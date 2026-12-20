@@ -3,17 +3,17 @@
 
   Cách hoạt động:
     1. Ghi key tạm vào getgenv().HashLabKey (không lưu xuống file).
-    2. Tải bootstrap từ Vercel: /loader/bootstrap.
+    2. Tải bootstrap từ Render: /loader/bootstrap.
     3. Bootstrap xác thực key, nhận chunk SHA cuốn chiếu và chạy.
 
-  Sửa API_URL thành domain Vercel của bạn. Không đặt admin key ở đây.
+  Sửa API_URL thành domain Render của bạn. Không đặt admin key ở đây.
 ===================================================================== ]]
 
 getgenv().HashLabKey = ([[ nhap-key-o-day ]]):gsub("%s+", "")
 
--- Dùng HTTPS. Dùng HTTPS trực tiếp; tránh redirect http → https; nhiều HTTP client làm mất
+-- Dùng HTTPS. Render sẽ chuyển hướng http → https; nhiều HTTP client làm mất
 -- POST body khi bị 301 nên bootstrap cũng tự nâng lên https.
-local API_URL = "https://your-project.vercel.app"
+local API_URL = "https://your-service.onrender.com"
 
 -- Hỗ trợ nhiều môi trường: executor => http_request => Roblox HttpService
 local function fetchText(url)
@@ -44,10 +44,10 @@ local source = fetchText(API_URL .. "/loader/bootstrap")
 assert(source and #source > 100, "[HashLab] Không tải được bootstrap từ server.")
 
 -- Server có thể trả trang HTML rác cho trình duyệt (BROWSER_GUARD).
--- Nếu client của bạn nhận HTML, hãy đặt BROWSER_GUARD=on (hoặc off) trên Vercel
+-- Nếu client của bạn nhận HTML, hãy đặt BROWSER_GUARD=on (hoặc off) trên Render
 -- hoặc thêm UA của executor vào CLIENT_UA_ALLOWLIST.
 if source:match("^%s*<!DOCTYPE") or source:match("^%s*<%a") then
-  error("[HashLab] Server trả về HTML thay vì bootstrap (trình duyệt bị chặn hoặc UA của client bị lọc). Kiểm tra BROWSER_GUARD / CLIENT_UA_ALLOWLIST trên Vercel.", 0)
+  error("[HashLab] Server trả về HTML thay vì bootstrap (trình duyệt bị chặn hoặc UA của client bị lọc). Kiểm tra BROWSER_GUARD / CLIENT_UA_ALLOWLIST trên Render.", 0)
 end
 
 local fn, compileError = loadstring and loadstring(source) or load(source)

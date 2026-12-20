@@ -1,16 +1,14 @@
 "use strict";
 
 /**
- * HashLab Anti-Crack API — Node.js 20+ / Express 4
- * Express app, tương thích Vercel Functions + PostgreSQL. Local dùng file store.
+ * HashLab Anti-Crack API — Node.js 20+ / Express 5
+ * Render-ready · Hardened v1.4.0
  *
  * Nguyên tắc: server giữ payload, key và quyết định cấp quyền.
  * Client chỉ gửi key + HWID, nhận từng chunk đã ký.
  */
 
-// Local: đọc .env; Vercel injects deployment environment variables.
 require("dotenv").config();
-if (process.env.VERCEL) process.env.REQUIRE_ENV_SECRETS = "1";
 
 const path = require("path");
 const fs = require("fs");
@@ -19,58 +17,61 @@ const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 
 const store = require("./lib/store");
+const security = require("./lib/security");
 const loader = require("./lib/loader");
 const { router: adminRouter } = require("./lib/admin");
 const { browserGuard } = require("./lib/browser-guard");
 
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const PORT = Number(process.env.PORT || 3000);
 const RAW_PUBLIC_URL = (process.env.PUBLIC_URL || "").trim();
 const PUBLIC_URL_PLACEHOLDER = /your-service|thay-bang|example\.com/i.test(RAW_PUBLIC_URL);
 const PUBLIC_URL = (
   (!PUBLIC_URL_PLACEHOLDER && RAW_PUBLIC_URL) ||
-  (process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`) ||
+  process.env.REPLIT_DEV_DOMAIN && `https://${process.env.REPLIT_DEV_DOMAIN}` ||
+  process.env.REPL_SLUG && process.env.REPL_OWNER &&
+    `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co` ||
+  process.env.RENDER_EXTERNAL_URL ||
   `http://localhost:${PORT}`
 ).replace(/\/+$/, "");
+const SELF_PING_MS = Number(process.env.SELF_PING_MS || 300000);
+const OBFUSCATE_LOADER = process.env.OBFUSCATE_LOADER !== "0";
 
-const storageConfigurationError = process.env.VERCEL && !process.env.DATABASE_URL
-  ? new Error("DATABASE_URL is required on Vercel; filesystem storage is ephemeral.")
-  : null;
-const storeReady = storageConfigurationError ? null : store.load();
+store.load();
 
+const secretInfo = security.SECRET_STATUS;
 const secretStore = require("./lib/secret-store");
 
 const app = express();
 app.disable("x-powered-by");
-if (process.env.TRUST_PROXY === "1" || process.env.VERCEL) app.set("trust proxy", 1);
+if (process.env.TRUST_PROXY === "1") app.set("trust proxy", 1);
 
+// --- Security headers ---
 app.use(
   helmet({
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:"],
         connectSrc: ["'self'"],
         fontSrc: ["'self'", "data:"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        frameAncestors: ["'none'"],
       },
     },
-    crossOriginResourcePolicy: { policy: "same-origin" },
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+    crossOriginEmbedderPolicy: false,
+    hsts: process.env.NODE_ENV === "production" ? { maxAge: 15552000, includeSubDomains: true } : false,
   }),
 );
+app.use(helmet.noSniff());
+app.use(helmet.frameguard({ action: "deny" }));
+
 app.use(express.json({ limit: "1mb" }));
 app.use(express.text({ type: ["text/plain", "application/x-www-form-urlencoded"], limit: "1mb" }));
-app.use(async (_req, res, next) => {
-  try {
-    if (storageConfigurationError) throw storageConfigurationError;
-    await storeReady;
-    next();
-  } catch (error) {
-    console.error("[startup]", error.message);
-    res.status(503).json({ error: "Storage is not configured. Set DATABASE_URL to a persistent PostgreSQL database." });
-  }
-});
 
 function wantsJson(req) {
   return (
@@ -89,23 +90,21 @@ function makeLimiter(limit, windowMs = 60000) {
     limit,
     standardHeaders: "draft-7",
     legacyHeaders: false,
-    ...(store.USE_POSTGRES ? { store: store.createRateLimitStore(`api-${limit}-${windowMs}`) } : {}),
     handler: (_req, res) =>
       res.status(429).type("text/plain").send("ok=0\nerror=Quá nhiều yêu cầu. Thử lại sau."),
   });
 }
 
+const healthLimiter = makeLimiter(60, 60000);
 const initLimiter = makeLimiter(30);
 const streamLimiter = makeLimiter(120);
 const loaderLimiter = makeLimiter(60);
 
-/** Admin login được giới hạn chặt; các route admin khác có hạn mức riêng. */
 const loginLimiter = rateLimit({
   windowMs: 5 * 60000,
   limit: 8,
   standardHeaders: "draft-7",
   legacyHeaders: false,
-  ...(store.USE_POSTGRES ? { store: store.createRateLimitStore("admin-login") } : {}),
   handler: (_req, res) =>
     res.status(429).json({ error: "Quá nhiều lần đăng nhập. Thử lại sau vài phút." }),
 });
@@ -115,18 +114,23 @@ const adminLimiter = rateLimit({
   limit: 180,
   standardHeaders: "draft-7",
   legacyHeaders: false,
-  ...(store.USE_POSTGRES ? { store: store.createRateLimitStore("admin-api") } : {}),
   handler: (_req, res) => res.status(429).json({ error: "Quá nhiều yêu cầu admin." }),
 });
 
+// --- HTTPS enforcement: chỉ bắt buộc khi production và không phải localhost ---
 app.use((req, res, next) => {
+  if (process.env.NODE_ENV !== "production") return next();
+  const host = String(req.get("host") || "");
+  const isLocal = host.startsWith("localhost") || host.startsWith("127.0.0.1") || host.startsWith("::1");
+  if (isLocal) return next();
   if (req.headers["x-forwarded-proto"] === "http") {
     return apiError(res, 403, "Bắt buộc sử dụng HTTPS.");
   }
   next();
 });
 
-app.get("/health", async (_req, res) => {
+// --- Health: minimal info, no leaks ---
+app.get("/health", healthLimiter, (_req, res) => {
   res.json({
     ok: true,
     service: "hashlab-anticrack",
@@ -140,6 +144,7 @@ app.get("/robots.txt", (_req, res) => {
 });
 
 app.get("/", (_req, res) => {
+  // Ẩn defaultFile trong trang công khai — chỉ hiện loader URL chung
   res.type("html").send(`<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HashLab Anti-Crack API</title>
@@ -158,8 +163,7 @@ app.get("/", (_req, res) => {
 <body><main>
   <span class="tag">● API đang chạy</span>
   <h1>HashLab Anti-Crack</h1>
-  <p>License API với rolling SHA-256, protected env và quản trị viên. Payload mặc định:
-     payload được cấp sau xác thực key.</p>
+  <p>License API với rolling SHA-256, protected env và quản trị viên.</p>
   <p>Loader: <code>${PUBLIC_URL}/loader/bootstrap</code></p>
   <a href="/admin">Mở Admin Panel →</a>
   <div class="row"><span>version ${VERSION}</span><span>/health</span><span>/api/init</span><span>/api/stream</span></div>
@@ -168,30 +172,29 @@ app.get("/", (_req, res) => {
 
 app.get("/admin", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Frame-Options", "DENY");
   res.type("html").sendFile(path.join(__dirname, "admin", "index.html"));
-});
-
-app.get("/admin/admin.js", (_req, res) => {
-  res.setHeader("Cache-Control", "no-store");
-  res.type("application/javascript").sendFile(path.join(__dirname, "admin", "admin.js"));
 });
 
 app.use("/admin/api/login", loginLimiter);
 app.use("/admin/api", adminLimiter, adminRouter);
 
-app.get("/livekeep", loaderLimiter, (_req, res) => {
-  res.type("text/plain").send(`ok=1\nserver=hashlab\nversion=${VERSION}\ntime=${Date.now()}`);
+// livekeep: giữ endpoint cho monitor cũ nhưng không leak version chi tiết
+app.get("/livekeep", healthLimiter, (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.type("text/plain").send(`ok=1\nserver=hashlab\ntime=${Date.now()}`);
 });
 
 // Trình duyệt xem trực tiếp URL loader sẽ nhận trang HTML rác (xem BROWSER_GUARD).
 app.use("/loader", browserGuard);
 
-app.get(["/loader/bootstrap", "/loader/bootstrap.lua"], loaderLimiter, async (req, res) => {
+app.get(["/loader/bootstrap", "/loader/bootstrap.lua"], loaderLimiter, (req, res) => {
   try {
     const origin = `${req.protocol}://${req.get("host")}`.replace(/\/+$/, "");
     const baseUrl = process.env.PUBLIC_URL ? PUBLIC_URL : origin;
-    const script = await loader.buildBootstrap(baseUrl);
+    const script = loader.buildBootstrap(baseUrl);
     res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
     res.type("text/plain").send(script);
   } catch (error) {
     console.error("[loader] bootstrap:", error);
@@ -199,10 +202,19 @@ app.get(["/loader/bootstrap", "/loader/bootstrap.lua"], loaderLimiter, async (re
   }
 });
 
-app.post("/api/init", initLimiter, async (req, res) => {
+app.get("/loader/:file", loaderLimiter, (req, res) => {
+  const requested = String(req.params.file || "");
+  const normalized = requested.endsWith(".lua") ? requested : `${requested}.lua`;
+  const contents = loader.readClientFile(normalized);
+  if (!contents) return apiError(res, 404, "File loader không tồn tại.");
   res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.type("text/plain").send(contents);
+});
+
+app.post("/api/init", initLimiter, (req, res) => {
   const body = loader.parseBody(req);
-  const result = await loader.initSession({
+  const result = loader.initSession({
     key: body.key,
     hwid: body.hwid || body.device,
     file: body.file,
@@ -244,10 +256,9 @@ app.post("/api/init", initLimiter, async (req, res) => {
     );
 });
 
-app.post("/api/stream", streamLimiter, async (req, res) => {
-  res.setHeader("Cache-Control", "no-store");
+app.post("/api/stream", streamLimiter, (req, res) => {
   const body = loader.parseBody(req);
-  const result = await loader.streamChunk({
+  const result = loader.streamChunk({
     session: body.session,
     sha: body.sha || body.currentSha,
   });
@@ -261,6 +272,7 @@ app.post("/api/stream", streamLimiter, async (req, res) => {
   const meta = [
     "ok=1",
     `percent=${result.percent}`,
+    `sig=${result.signature}`,
     `next=${result.next}`,
     `done=${result.done ? 1 : 0}`,
     `file=${result.file}`,
@@ -287,24 +299,62 @@ app.use((error, _req, res, _next) => {
   return res.status(500).json({ error: "Lỗi máy chủ nội bộ." });
 });
 
-async function start() {
-  if (storageConfigurationError) throw storageConfigurationError;
-  await storeReady;
+if (process.env.SEED_DEMO_KEY === "1" && store.getDb().keys.length === 0) {
+  const demo = store.createKey({ label: "Demo key", maxDevices: 2 });
+  store.audit("system", "key.seed-demo");
+  console.log(`\n[DEMO KEY] ${demo.plaintext}  ← dùng để thử loader (xoá key này sau khi test — không dùng production)`);
+  console.log("[SECURITY] DEMO KEY chỉ tồn tại khi SEED_DEMO_KEY=1 và sẽ tự xoá khi bạn tắt biến này.");
+}
+
+app.listen(PORT, () => {
+  const db = store.getDb();
+  console.log("─".repeat(58));
+  console.log(`  HashLab Anti-Crack API v${VERSION} · hardened`);
+  console.log(`  Local:  http://localhost:${PORT}`);
+  console.log(`  Public: ${PUBLIC_URL}`);
+  console.log(`  Admin:  ${PUBLIC_URL}/admin`);
+  console.log(`  Loader: ${PUBLIC_URL}/loader/bootstrap`);
+  console.log(`  File mặc định: ${db.settings.defaultFile} · keys: ${db.keys.length}`);
+  console.log(`  Dữ liệu: ${store.DATA_DIR}`);
+  console.log(`  ADMIN_KEY_SHA256: ${security.ADMIN_KEY_SHA256 ? "đã cấu hình ✓" : "CHƯA CÓ — xem Logs/SETUP file"}`);
+  console.log(`  Chế độ bí mật: ${secretInfo.mode}${secretInfo.strict ? " (strict)" : ""}`);
+  console.log(`  Obfuscate: ${OBFUSCATE_LOADER ? "ON (v3 hardened)" : "OFF"}`);
+  console.log("─".repeat(58));
+
+  for (const warning of secretInfo.warnings) console.warn(`[setup] ${warning}`);
+
   if (secretStore.initialAdminKey) {
-    console.warn(`[local setup] Admin key (save it now): ${secretStore.initialAdminKey}`);
+    console.log("");
+    console.log("╔══════════════════════════════════════════════════════════════╗");
+    console.log("║  ADMIN KEY ĐƯỢC SINH TỰ ĐỘNG — CHỈ HIỆN Lần ĐẦU (v1.4)      ║");
+    console.log("╚══════════════════════════════════════════════════════════════╝");
+    console.log(`  Admin key: ${secretStore.initialAdminKey}`);
+    console.log("  Đăng nhập tại /admin. File: data/SETUP_ADMIN_KEY.txt (chmod 600)");
+    console.log("  Production: đặt ADMIN_KEY_SHA256 rồi set REQUIRE_ENV_SECRETS=1 và xoá file.");
+    console.log("  ⚠ Không commit file này, không chia sẻ log công khai.");
+    console.log("");
+  } else if (secretInfo.adminSetupFile) {
+    console.log("");
+    console.log("[setup] Admin key đã được sinh tự động ở lần chạy trước.");
+    console.log(`[setup] Xem file: ${secretInfo.adminSetupFile}`);
+    console.log("[setup] Sau khi đăng nhập, nên chuyển sang ADMIN_KEY_SHA256 trong Render Environment.");
+    console.log("");
   }
-  if (process.env.SEED_DEMO_KEY === "1" && (await store.getDb()).keys.length === 0) {
-    const demo = await store.createKey({ label: "Demo key", maxDevices: 2 });
-    await store.audit("system", "key.seed-demo");
-    console.log(`[DEMO KEY] ${demo.plaintext}`);
+
+  if (!process.env.DISABLE_SELF_PING) {
+    const ping = async () => {
+      try {
+        const controller = new AbortController();
+        const t = setTimeout(() => controller.abort(), 8000);
+        const response = await fetch(`${PUBLIC_URL}/health`, { method: "GET", signal: controller.signal });
+        clearTimeout(t);
+        console.log(`[keepalive] ${response.status} · ${new Date().toISOString()}`);
+      } catch (error) {
+        console.warn(`[keepalive] thất bại: ${error.message}`);
+      }
+    };
+    setTimeout(ping, 15000).unref();
+    setInterval(ping, SELF_PING_MS).unref();
+    console.log(`  Self-ping: mỗi ${Math.round(SELF_PING_MS / 60000)} phút (${PUBLIC_URL}/health)`);
   }
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`HashLab API listening on ${PORT}; storage=${store.USE_POSTGRES ? "postgres" : "local-file"}`);
-  });
-}
-
-if (require.main === module) {
-  start().catch((error) => { console.error("[startup]", error); process.exit(1); });
-}
-
-module.exports = app;
+});

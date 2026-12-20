@@ -1,11 +1,20 @@
 --[[ =====================================================================
-  Bootstrap loader. Chỉ là lớp client; không xem obfuscation như một ranh giới
-  bảo mật. Người kiểm soát thiết bị có thể đọc/sửa mã và giả lập HWID.
+  bootstrap.lua — phần thân được server ghép sau sha256.lua và
+  protected_env.lua thành nội dung của GET /loader/bootstrap.
+
+  Luồng:
+    0. Client dán key vào getgenv().HashLabKey
+    1. Xin phiên /api/init  -> nhận session + dynamic SHA
+    2. Gọi /api/stream     -> nhận chunk + HMAC signature
+    3. Xác minh chữ ký bằng Sha256.hmac(...) (salt cấu hình server-side)
+    4. Chạy chunk trong protected env, rồi xoá khỏi bộ nhớ
+    5. SHA cũ bị server vô hiệu; chặng kế tiếp cần SHA mới
 ===================================================================== ]]
 
 local CONFIG = {
   api = "__API_BASE__",
   entry = "__ENTRY_FILE__",
+  verifySalt = "__CLIENT_SALT__",
 }
 
 CONFIG.api = (tostring(CONFIG.api or ""):gsub("/+$", ""))
@@ -102,6 +111,16 @@ local function encode(value)
   end))
 end
 
+local function safeEqual(left, right)
+  if type(left) ~= "string" or type(right) ~= "string" or #left ~= #right then
+    return false
+  end
+  local difference = 0
+  for index = 1, #left do
+    difference = difference + math.abs(left:byte(index) - right:byte(index))
+  end
+  return difference == 0
+end
 
 local function report(percent, label)
   local ui = genv and genv.HashLabUI
@@ -114,7 +133,7 @@ end
 -- 4. KHỞI TẠO PHIÊN
 -- ============================================================
 report(0, "Đang kết nối máy chủ xác thực...")
-log("Đang kết nối " .. CONFIG.api .. "...")
+log("Đang kết nối " .. CONFIG.api .. " — nếu Render Free vừa ngủ, lần đầu có thể mất 30–60 giây.")
 
 local initBody = table.concat({
   "key=" .. encode(key),
@@ -124,7 +143,7 @@ local initBody = table.concat({
 
 local initResponse = httpPost("/api/init", initBody)
 if not initResponse then
-  error("[HashLab] Không kết nối được server. Kiểm tra mạng / trạng thái Vercel.", 0)
+  error("[HashLab] Không kết nối được server. Kiểm tra mạng / trạng thái Render.", 0)
 end
 
 local initMeta = parseMeta(initResponse.Body)
@@ -235,6 +254,16 @@ while dynamicSha and dynamicSha ~= "-" do
   end
 
   local percent = tonumber(meta.percent) or 0
+  local signature = meta.sig or ""
+
+  local expected = Sha256.hmac(
+    CONFIG.verifySalt,
+    chunk .. "|" .. tostring(percent) .. "|" .. session .. "|" .. dynamicSha
+  )
+
+  if not safeEqual(expected, signature) then
+    error("[HashLab] Chữ ký chunk không hợp lệ. Dữ liệu có thể đã bị sửa.", 0)
+  end
 
   local fn, compileError = compile(chunk, "@hashlab/chunk" .. chunkNumber)
   if not fn then
