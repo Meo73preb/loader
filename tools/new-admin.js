@@ -7,7 +7,7 @@
  *   node tools/new-admin.js
  *
  * - Lưu key thô trong password manager.
- * - Chỉ đặt SHA-256 vào ADMIN_KEY_SHA256 trên Render.
+ * - Chỉ đặt SHA-256 vào ADMIN_KEY_SHA256 trên Vercel.
  * - Không commit key hoặc file .env.
  */
 
@@ -20,7 +20,7 @@ console.log("=".repeat(68));
 console.log("  ADMIN KEY — chỉ hiển thị một lần, hãy lưu ngay");
 console.log("=".repeat(68));
 console.log(`\nAdmin key thô : ${adminKey}\n`);
-console.log("Đặt trong Render → Environment:");
+console.log("Đặt trong Vercel → Project Settings → Environment Variables:");
 console.log(`ADMIN_KEY_SHA256 = ${hash}\n`);
 console.log("Kiểm tra lại local:");
 console.log(`node tools/hash-key.js "${adminKey}"`);

@@ -1,20 +1,11 @@
 --[[ =====================================================================
-  bootstrap.lua — phần thân được server ghép sau sha256.lua và
-  protected_env.lua thành nội dung của GET /loader/bootstrap.
-
-  Luồng:
-    0. Client dán key vào getgenv().HashLabKey
-    1. Xin phiên /api/init  -> nhận session + dynamic SHA
-    2. Gọi /api/stream     -> nhận chunk + HMAC signature
-    3. Xác minh chữ ký bằng Sha256.hmac(...) (salt cấu hình server-side)
-    4. Chạy chunk trong protected env, rồi xoá khỏi bộ nhớ
-    5. SHA cũ bị server vô hiệu; chặng kế tiếp cần SHA mới
+  Bootstrap loader. Chỉ là lớp client; không xem obfuscation như một ranh giới
+  bảo mật. Người kiểm soát thiết bị có thể đọc/sửa mã và giả lập HWID.
 ===================================================================== ]]
 
 local CONFIG = {
   api = "__API_BASE__",
   entry = "__ENTRY_FILE__",
-  verifySalt = "__CLIENT_SALT__",
 }
 
 CONFIG.api = (tostring(CONFIG.api or ""):gsub("/+$", ""))
@@ -41,27 +32,9 @@ if #key < 6 then
 end
 
 -- ============================================================
--- 2. HWID — thay bằng hàm của môi trường bạn đang dùng
+-- 2. FINGERPRINT THIẾT BỊ — thu thập từ nhiều nguồn, băm SHA-256
 -- ============================================================
-local function detectHwid()
-  if type(gethwid) == "function" then
-    local ok, value = pcall(gethwid)
-    if ok and value and value ~= "" then return tostring(value) end
-  end
-  if syn and type(syn.get_hwid) == "function" then
-    local ok, value = pcall(syn.get_hwid, 0)
-    if ok and value and value ~= "" then return tostring(value) end
-  end
-  if game then
-    local ok, value = pcall(function()
-      return game:GetService("RbxAnalyticsService"):GetClientId()
-    end)
-    if ok and value and value ~= "" then return tostring(value) end
-  end
-  return tostring(genv and genv.HashLabDevice or "unknown-device")
-end
-
-local hwid = detectHwid()
+local hwid = DeviceFingerprint.hash()
 
 -- ============================================================
 -- 3. HTTP WRAPPER — hỗ trợ nhiều môi trường executor
@@ -129,16 +102,6 @@ local function encode(value)
   end))
 end
 
-local function safeEqual(left, right)
-  if type(left) ~= "string" or type(right) ~= "string" or #left ~= #right then
-    return false
-  end
-  local difference = 0
-  for index = 1, #left do
-    difference = difference + math.abs(left:byte(index) - right:byte(index))
-  end
-  return difference == 0
-end
 
 local function report(percent, label)
   local ui = genv and genv.HashLabUI
@@ -151,7 +114,7 @@ end
 -- 4. KHỞI TẠO PHIÊN
 -- ============================================================
 report(0, "Đang kết nối máy chủ xác thực...")
-log("Đang kết nối " .. CONFIG.api .. " — nếu Render Free vừa ngủ, lần đầu có thể mất 30–60 giây.")
+log("Đang kết nối " .. CONFIG.api .. "...")
 
 local initBody = table.concat({
   "key=" .. encode(key),
@@ -161,7 +124,7 @@ local initBody = table.concat({
 
 local initResponse = httpPost("/api/init", initBody)
 if not initResponse then
-  error("[HashLab] Không kết nối được server. Kiểm tra mạng / trạng thái Render.", 0)
+  error("[HashLab] Không kết nối được server. Kiểm tra mạng / trạng thái Vercel.", 0)
 end
 
 local initMeta = parseMeta(initResponse.Body)
@@ -198,24 +161,41 @@ env.HL = {
 }
 env.HL.key = key
 
-local function compile(code, name, fallbackName)
-  if type(loadstring) == "function" then
-    local ok, fn, err = pcall(loadstring, code, name)
+-- Lưu tham chiếu hàm ngay đầu để giảm cơ hội bị hook sau khi script bắt đầu chạy.
+local _load = load
+local _loadstring = loadstring
+local _setfenv = setfenv
+
+local function compile(code, name)
+  -- Ưu tiên load() (Lua 5.2+ / Luau) vì hỗ trợ env parameter trực tiếp,
+  -- không cần gọi setfenv riêng (setfenv dễ bị hook).
+  if type(_load) == "function" then
+    local ok, fn, err = pcall(_load, code, name, "t", env)
+    if ok and fn then return fn end
+    -- Nếu load() fail, thử loadstring + setfenv (Lua 5.1)
+    if type(_loadstring) == "function" then
+      local ok2, fn2, err2 = pcall(_loadstring, code, name)
+      if ok2 and fn2 then
+        if type(_setfenv) == "function" then
+          pcall(_setfenv, fn2, env)
+        end
+        return fn2
+      end
+      return nil, err2 or err or "Không thể biên dịch chunk."
+    end
+    return nil, err or "Không thể biên dịch chunk."
+  end
+  if type(_loadstring) == "function" then
+    local ok, fn, err = pcall(_loadstring, code, name)
     if ok and fn then
-      if type(setfenv) == "function" then
-        local attached = pcall(setfenv, fn, env)
-        if not attached then return nil, "Không gắn được protected env." end
+      if type(_setfenv) == "function" then
+        pcall(_setfenv, fn, env)
       end
       return fn
     end
     return nil, err or "Không thể biên dịch chunk."
   end
-  if type(load) == "function" then
-    local ok, fn, err = pcall(load, code, name, "t", env)
-    if ok and fn then return fn end
-    return nil, err or fallbackName
-  end
-  return nil, "Môi trường không hỗ trợ loadstring/load."
+  return nil, "Môi trường không hỗ trợ load/loadstring."
 end
 
 local function stepYielder()
@@ -255,16 +235,6 @@ while dynamicSha and dynamicSha ~= "-" do
   end
 
   local percent = tonumber(meta.percent) or 0
-  local signature = meta.sig or ""
-
-  local expected = Sha256.hmac(
-    CONFIG.verifySalt,
-    chunk .. "|" .. tostring(percent) .. "|" .. session .. "|" .. dynamicSha
-  )
-
-  if not safeEqual(expected, signature) then
-    error("[HashLab] Chữ ký chunk không hợp lệ. Dữ liệu có thể đã bị sửa.", 0)
-  end
 
   local fn, compileError = compile(chunk, "@hashlab/chunk" .. chunkNumber)
   if not fn then
