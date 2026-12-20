@@ -2,7 +2,7 @@
 
 /**
  * HashLab Anti-Crack API — Node.js 20+ / Express 5
- * Render-ready · Hardened v1.4.0
+ * Render-ready · Hardened v1.4.1
  *
  * Nguyên tắc: server giữ payload, key và quyết định cấp quyền.
  * Client chỉ gửi key + HWID, nhận từng chunk đã ký.
@@ -22,7 +22,7 @@ const loader = require("./lib/loader");
 const { router: adminRouter } = require("./lib/admin");
 const { browserGuard } = require("./lib/browser-guard");
 
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 const PORT = Number(process.env.PORT || 3000);
 const RAW_PUBLIC_URL = (process.env.PUBLIC_URL || "").trim();
 const PUBLIC_URL_PLACEHOLDER = /your-service|thay-bang|example\.com/i.test(RAW_PUBLIC_URL);

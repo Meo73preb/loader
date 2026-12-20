@@ -1,6 +1,6 @@
 {
   "name": "hashlab-anticrack-server",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "description": "Render-ready license API with rolling SHA-256 chunks, hashed keys, hardened obfuscation v3 and protected admin panel.",
   "type": "commonjs",

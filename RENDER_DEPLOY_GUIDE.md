@@ -1,4 +1,4 @@
-# Render Deploy Guide — HashLab Anti-Crack v1.4.0
+# Render Deploy Guide — HashLab Anti-Crack v1.4.1
 
 ## 1. Chuẩn bị repo
 
@@ -7,7 +7,7 @@
    cd hashlab-fixed
    git init
    git add .
-   git commit -m "hashlab v1.4.0 hardened — render ready"
+   git commit -m "hashlab v1.4.1 hardened — render ready"
    git branch -M main
    git remote add origin https://github.com/<you>/hashlab-anticrack.git
    git push -u origin main

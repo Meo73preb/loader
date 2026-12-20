@@ -1,4 +1,4 @@
-# Render Blueprint — Hardened v1.4.0
+# Render Blueprint — Hardened v1.4.1
 # Deploy: Render Dashboard → New → Blueprint → connect repo chứa file này.
 # Các pepper được Render tự sinh (generateValue). Admin key tự sinh ở lần chạy
 # đầu và in trong Logs; muốn cố định thì thêm ADMIN_KEY_SHA256 trong Environment.

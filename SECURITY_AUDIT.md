@@ -1,4 +1,4 @@
-# HashLab Anti-Crack — Báo cáo An ninh & Obfuscation (v1.3.0 → v1.4.0 Hardened)
+# HashLab Anti-Crack — Báo cáo An ninh & Obfuscation (v1.3.0 → v1.4.1 Hardened)
 
 > **Ngày:** 2026-12-20  
 > **Môi trường:** Render Singapore (Node 20+, Express 5, Helmet 8)  
@@ -43,7 +43,7 @@
 
 ---
 
-## 3. Đã sửa gì trong v1.4.0 Hardened
+## 3. Đã sửa gì trong v1.4.1 Hardened
 
 ### 3.1 Server & Header (server.js)
 - **Health tối thiểu:** Chỉ trả `{ok, service, version, time}` — bỏ `sessions`, `defaultFile`, `setup`, `loaderGuard`, `loaderObfuscated`. Thêm `healthLimiter` 60 req/phút.
