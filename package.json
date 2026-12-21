@@ -1,20 +1,18 @@
 {
   "name": "hashlab-anticrack-server",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "private": true,
-  "description": "Render-ready license API with rolling SHA-256 chunks, hashed keys, hardened obfuscation v3 and protected admin panel.",
+  "description": "Render-ready license API v1.5 defensive — session 128-bit, nonce/seq atomic, allowlist file/version, revoke, rate limit, log redact. Render Free trial only.",
   "type": "commonjs",
   "main": "server.js",
-  "engines": {
-    "node": ">=20.10"
-  },
+  "engines": { "node": ">=20.10" },
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "check": "node --check server.js && node --check lib/security.js && node --check lib/secret-store.js && node --check lib/store.js && node --check lib/loader.js && node --check lib/admin.js && node --check lib/lua-tools.js && node --check lib/lua-obfuscator.js && node --check lib/browser-guard.js && node --check lib/decoy.js && node --check tools/obfuscate.js",
+    "check": "node --check server.js && node --check lib/security.js && node --check lib/secret-store.js && node --check lib/store.js && node --check lib/loader.js && node --check lib/admin.js && node --check lib/lua-tools.js && node --check lib/lua-obfuscator.js && node --check lib/browser-guard.js && node --check lib/decoy.js && node --check lib/session-manager.js && node --check lib/signature.js && node --check lib/allowlist.js && node --check lib/validation.js && node --check lib/rate-limiter.js && node --check lib/audit.js",
     "hash-key": "node tools/hash-key.js",
     "new-admin": "node tools/new-admin.js",
-    "test:obf": "node tools/obfuscate.js payloads/example.lua --header \"test\" | head -c 500"
+    "test": "node test/checklist.p0.test.js"
   },
   "dependencies": {
     "dotenv": "^16.4.7",

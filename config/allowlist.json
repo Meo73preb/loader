@@ -1,0 +1,23 @@
+{
+  "_comment": "Allowlist file/version cho thử nghiệm. Production: pin commit SHA bất biến, verify sha256.",
+  "files": {
+    "example": {
+      "versions": ["1.0.0"],
+      "pinnedCommit": "local-file",
+      "sha256": null,
+      "maxBytes": 524288,
+      "maxChunks": 12
+    },
+    "main": {
+      "versions": ["1.0.0", "1.1.0"],
+      "pinnedCommit": "abc1234",
+      "sha256": null,
+      "maxBytes": 524288,
+      "maxChunks": 50,
+      "note": "Payload Mate Cat: phải pin commit GitHub thực tế và điền sha256 sau khi verify"
+    }
+  },
+  "defaultFile": "example",
+  "enforceVersionPin": true,
+  "allowUnknownFile": false
+}
